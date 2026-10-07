@@ -5,4 +5,5 @@
 -->
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="photo_megapixels" translatable="false">%1$d MP</string>
+    <string name="camera_mode_macro">Macro</string>
 </resources>
