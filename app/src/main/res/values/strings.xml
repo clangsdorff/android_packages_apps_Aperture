@@ -241,6 +241,21 @@
     <string name="camera_mode_video">Video</string>
     <string name="camera_mode_qr">Scan</string>
     <string name="camera_mode_macro">Macro</string>
+    <string name="pro_mode" translatable="false">PRO</string>
+    <string name="pro_iso" translatable="false">ISO</string>
+    <string name="pro_shutter" translatable="false">S</string>
+    <string name="pro_focus" translatable="false">MF</string>
+    <string name="pro_awb" translatable="false">AWB</string>
+    <string name="pro_auto">AUTO</string>
+    <string name="pro_reset">RESET</string>
+    <string name="pro_iso_label" translatable="false">ISO\n%1$s</string>
+    <string name="pro_shutter_label" translatable="false">S\n%1$s</string>
+    <string name="pro_focus_label" translatable="false">MF\n%1$s</string>
+    <string name="pro_awb_label" translatable="false">AWB\n%1$s</string>
+    <string name="awb_incandescent">TUNGSTEN</string>
+    <string name="awb_fluorescent">FLUO</string>
+    <string name="awb_daylight">DAY</string>
+    <string name="awb_cloudy">CLOUDY</string>
 
     <!-- Video dynamic ranges -->
     <string name="video_dynamic_range_sdr" translatable="false">SDR</string>

@@ -90,4 +90,7 @@
     <!-- Whether we should use high resolution output size or not.
          See: StreamConfigurationMap.getHighResolutionOutputSizes() for more info. -->
     <bool name="config_enableHighResolution">true</bool>
+
+    <!-- Expose Huawei Night, HDR, Portrait, High-Res, and Pro Camera2 vendor tags. -->
+    <bool name="config_enableHuaweiCameraModes">false</bool>
 </resources>

@@ -9,6 +9,7 @@ import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
 import android.os.Build
 import androidx.camera.camera2.interop.CaptureRequestOptions
+import androidx.camera.extensions.ExtensionMode
 import androidx.core.util.toRange
 import org.lineageos.aperture.models.ColorCorrectionAberrationMode
 import org.lineageos.aperture.models.DistortionCorrectionMode
@@ -16,6 +17,7 @@ import org.lineageos.aperture.models.EdgeMode
 import org.lineageos.aperture.models.FrameRate
 import org.lineageos.aperture.models.HotPixelMode
 import org.lineageos.aperture.models.NoiseReductionMode
+import org.lineageos.aperture.models.ProControlsState
 import org.lineageos.aperture.models.ShadingMode
 import org.lineageos.aperture.models.VideoStabilizationMode
 
@@ -142,3 +144,108 @@ fun CaptureRequestOptions.Builder.setHotPixelMode(
         null -> null
     }
 )
+
+private val HUAWEI_QUADRA_REMOSAIC_HD_MODE = CaptureRequest.Key(
+    "com.huawei.capture.metadata.quadraRemosaicHdMode",
+    Byte::class.javaPrimitiveType!!,
+)
+private val HUAWEI_DARK_RAIDER_MODE = CaptureRequest.Key(
+    "com.huawei.capture.metadata.darkRaiderMode",
+    Byte::class.javaPrimitiveType!!,
+)
+private val HUAWEI_SMART_HDR_MODE = CaptureRequest.Key(
+    "com.huawei.capture.metadata.smartHdr_mode",
+    FloatArray::class.java,
+)
+private val HUAWEI_PORTRAIT_MODE = CaptureRequest.Key(
+    "com.huawei.capture.metadata.portraitMode",
+    Byte::class.javaPrimitiveType!!,
+)
+private val HUAWEI_APERTURE_MODE = CaptureRequest.Key(
+    "com.huawei.capture.metadata.apertureMode",
+    Byte::class.javaPrimitiveType!!,
+)
+private val HUAWEI_PROFESSIONAL_MODE = CaptureRequest.Key(
+    "com.huawei.capture.metadata.professionalMode",
+    Byte::class.javaPrimitiveType!!,
+)
+
+@androidx.camera.camera2.interop.ExperimentalCamera2Interop
+fun CaptureRequestOptions.Builder.setHuaweiCameraModes(
+    enableHuaweiModes: Boolean,
+    enableHighResolution: Boolean,
+    extensionMode: Int?,
+): CaptureRequestOptions.Builder {
+    if (!enableHuaweiModes) {
+        return this
+    }
+
+    setOrClearCaptureRequestOption(
+        HUAWEI_QUADRA_REMOSAIC_HD_MODE,
+        if (enableHighResolution) 1.toByte() else null,
+    )
+    setOrClearCaptureRequestOption(
+        HUAWEI_DARK_RAIDER_MODE,
+        if (extensionMode == ExtensionMode.NIGHT) 1.toByte() else null,
+    )
+    setOrClearCaptureRequestOption(
+        HUAWEI_SMART_HDR_MODE,
+        if (extensionMode == ExtensionMode.HDR) floatArrayOf(1f) else null,
+    )
+    setOrClearCaptureRequestOption(
+        HUAWEI_PORTRAIT_MODE,
+        if (extensionMode == ExtensionMode.BOKEH) 1.toByte() else null,
+    )
+    setOrClearCaptureRequestOption(
+        HUAWEI_APERTURE_MODE,
+        if (extensionMode == ExtensionMode.BOKEH) 1.toByte() else null,
+    )
+
+    val sceneMode = when (extensionMode) {
+        ExtensionMode.NIGHT -> CameraMetadata.CONTROL_SCENE_MODE_NIGHT
+        ExtensionMode.HDR -> CameraMetadata.CONTROL_SCENE_MODE_HDR
+        else -> null
+    }
+    setOrClearCaptureRequestOption(
+        CaptureRequest.CONTROL_MODE,
+        if (sceneMode != null) CameraMetadata.CONTROL_MODE_USE_SCENE_MODE else null,
+    )
+    setOrClearCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, sceneMode)
+
+    return this
+}
+
+@androidx.camera.camera2.interop.ExperimentalCamera2Interop
+fun CaptureRequestOptions.Builder.setProControls(
+    proControls: ProControlsState,
+    enableHuaweiModes: Boolean,
+): CaptureRequestOptions.Builder {
+    val manualAe = proControls.enabled && (proControls.iso != null || proControls.exposureTimeNs != null)
+    setOrClearCaptureRequestOption(
+        CaptureRequest.CONTROL_AE_MODE,
+        if (manualAe) CameraMetadata.CONTROL_AE_MODE_OFF else null,
+    )
+    setOrClearCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, if (manualAe) proControls.iso else null)
+    setOrClearCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, if (manualAe) proControls.exposureTimeNs else null)
+
+    setOrClearCaptureRequestOption(
+        CaptureRequest.CONTROL_AWB_MODE,
+        if (proControls.enabled) proControls.awbMode else null,
+    )
+
+    val manualAf = proControls.enabled && proControls.focusDistance != null
+    setOrClearCaptureRequestOption(
+        CaptureRequest.CONTROL_AF_MODE,
+        if (manualAf) CameraMetadata.CONTROL_AF_MODE_OFF else null,
+    )
+    setOrClearCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, if (manualAf) proControls.focusDistance else null)
+
+    if (enableHuaweiModes) {
+        setOrClearCaptureRequestOption(
+            HUAWEI_PROFESSIONAL_MODE,
+            if (proControls.enabled) 1.toByte() else null,
+        )
+    }
+
+    return this
+}

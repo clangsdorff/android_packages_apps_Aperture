@@ -108,9 +108,12 @@ class CameraRepository(
     fun getExtensionEnabledCameraSelector(
         camera: Camera,
         mode: Int,
-    ): CameraSelector = extensionsManager.getExtensionEnabledCameraSelector(
-        camera.cameraSelector, mode
-    )
+    ): CameraSelector = when (camera.supportsCameraXExtensionMode(mode)) {
+        true -> extensionsManager.getExtensionEnabledCameraSelector(
+            camera.cameraSelector, mode
+        )
+        false -> camera.cameraSelector
+    }
 
     private fun CameraInfo.isInternalCameraAllowed(): Boolean {
         val camera2CameraInfo = Camera2CameraInfo.from(this)

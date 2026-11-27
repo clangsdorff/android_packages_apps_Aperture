@@ -118,6 +118,73 @@
         app:trackColorGradientEnd="#242424"
         app:trackColorGradientStart="#8d9299" />
 
+    <LinearLayout
+        android:id="@+id/proControlsLayout"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="#99000000"
+        android:orientation="vertical"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="8dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@+id/secondaryTopBarLayout"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/proIsoButton"
+                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:text="@string/pro_iso" />
+
+            <Button
+                android:id="@+id/proShutterButton"
+                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:text="@string/pro_shutter" />
+
+            <Button
+                android:id="@+id/proFocusButton"
+                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:text="@string/pro_focus" />
+
+            <Button
+                android:id="@+id/proAwbButton"
+                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:text="@string/pro_awb" />
+
+            <Button
+                android:id="@+id/proResetButton"
+                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:text="@string/pro_reset" />
+        </LinearLayout>
+
+        <org.lineageos.aperture.ui.views.HorizontalSlider
+            android:id="@+id/proSlider"
+            android:layout_width="match_parent"
+            android:layout_height="32dp"
+            android:layout_marginTop="4dp"
+            android:visibility="gone"
+            app:thumbColor="@android:color/white"
+            app:thumbTextColor="@android:color/black"
+            app:thumbTextSize="10dp"
+            app:trackColor="#7FCCCCCC" />
+    </LinearLayout>
+
     <HorizontalScrollView
         android:id="@+id/secondaryTopBarLayout"
         android:layout_width="0dp"
@@ -159,6 +226,13 @@
                 style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
                 android:drawableTop="@drawable/ic_blur_off"
                 android:text="@string/effect_none" />
+
+            <Button
+                android:id="@+id/manualModeButton"
+                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
+                android:drawableTop="@drawable/ic_pro_button"
+                android:text="@string/pro_mode"
+                android:visibility="gone" />
 
             <!-- Video mode specific settings -->
             <Button

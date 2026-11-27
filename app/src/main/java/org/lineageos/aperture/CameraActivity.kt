@@ -15,6 +15,7 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.AnimatedVectorDrawable
 import android.graphics.drawable.ColorDrawable
+import android.hardware.camera2.CameraMetadata
 import android.icu.text.DecimalFormat
 import android.net.Uri
 import android.os.Build
@@ -33,6 +34,7 @@ import android.widget.Button
 import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -91,13 +93,19 @@ import org.lineageos.aperture.ext.setDistortionCorrectionMode
 import org.lineageos.aperture.ext.setEdgeMode
 import org.lineageos.aperture.ext.setFrameRate
 import org.lineageos.aperture.ext.setHotPixelMode
+import org.lineageos.aperture.ext.setHuaweiCameraModes
 import org.lineageos.aperture.ext.setNoiseReductionMode
 import org.lineageos.aperture.ext.setPadding
+import org.lineageos.aperture.ext.setProControls
 import org.lineageos.aperture.ext.setShadingMode
 import org.lineageos.aperture.ext.setVideoStabilizationMode
 import org.lineageos.aperture.ext.slide
 import org.lineageos.aperture.ext.slideDown
 import org.lineageos.aperture.ext.smoothRotate
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import org.lineageos.aperture.ext.transform
 import org.lineageos.aperture.ext.updateBarsVisibility
 import org.lineageos.aperture.models.AssistantIntent
@@ -114,6 +122,7 @@ import org.lineageos.aperture.models.MediaType
 import org.lineageos.aperture.models.Permission
 import org.lineageos.aperture.models.PermissionState
 import org.lineageos.aperture.models.PhotoOutputFormat
+import org.lineageos.aperture.models.ProControlsState
 import org.lineageos.aperture.models.Rotation
 import org.lineageos.aperture.models.ThermalStatus
 import org.lineageos.aperture.models.TimerMode
@@ -169,6 +178,14 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val lensSelectorLayout by lazy { findViewById<LensSelectorLayout>(R.id.lensSelectorLayout) }
     private val levelerView by lazy { findViewById<LevelerView>(R.id.levelerView) }
     private val mainLayout by lazy { findViewById<ConstraintLayout>(R.id.mainLayout) }
+    private val manualModeButton by lazy { findViewById<Button>(R.id.manualModeButton) }
+    private val proAwbButton by lazy { findViewById<Button>(R.id.proAwbButton) }
+    private val proControlsLayout by lazy { findViewById<LinearLayout>(R.id.proControlsLayout) }
+    private val proFocusButton by lazy { findViewById<Button>(R.id.proFocusButton) }
+    private val proIsoButton by lazy { findViewById<Button>(R.id.proIsoButton) }
+    private val proResetButton by lazy { findViewById<Button>(R.id.proResetButton) }
+    private val proShutterButton by lazy { findViewById<Button>(R.id.proShutterButton) }
+    private val proSlider by lazy { findViewById<HorizontalSlider>(R.id.proSlider) }
     private val micButton by lazy { findViewById<Button>(R.id.micButton) }
     private val previewBlurView by lazy { findViewById<PreviewBlurView>(R.id.previewBlurView) }
     private val proButton by lazy { findViewById<ImageButton>(R.id.proButton) }
@@ -188,6 +205,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     // System services
     private val keyguardManager by lazy { getSystemService(KeyguardManager::class.java) }
+
+    private enum class ProSliderParam { ISO, SHUTTER, FOCUS }
+
+    private var activeProSliderParam: ProSliderParam? = null
 
     /**
      * The currently shown URI.
@@ -437,6 +458,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         // Set secondary top bar button callbacks
         aspectRatioButton.setOnClickListener { viewModel.cyclePhotoAspectRatio() }
         highResolutionButton.setOnClickListener { viewModel.togglePhotoHighResolution() }
+        manualModeButton.setOnClickListener { viewModel.toggleProMode() }
         videoQualityButton.setOnClickListener { viewModel.cycleVideoQuality() }
         videoFrameRateButton.setOnClickListener { viewModel.cycleVideoFrameRate() }
         videoDynamicRangeButton.setOnClickListener { viewModel.cycleVideoDynamicRange() }
@@ -445,6 +467,71 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         timerButton.setOnClickListener { viewModel.toggleTimerMode() }
         micButton.setOnClickListener { viewModel.toggleVideoMicrophoneEnabled() }
         settingsButton.setOnClickListener { openSettings() }
+
+        proIsoButton.setOnClickListener {
+            activeProSliderParam = if (activeProSliderParam == ProSliderParam.ISO) {
+                null
+            } else {
+                ProSliderParam.ISO
+            }
+            updateProSlider()
+        }
+        proShutterButton.setOnClickListener {
+            activeProSliderParam = if (activeProSliderParam == ProSliderParam.SHUTTER) {
+                null
+            } else {
+                ProSliderParam.SHUTTER
+            }
+            updateProSlider()
+        }
+        proFocusButton.setOnClickListener {
+            activeProSliderParam = if (activeProSliderParam == ProSliderParam.FOCUS) {
+                null
+            } else {
+                ProSliderParam.FOCUS
+            }
+            updateProSlider()
+        }
+        proAwbButton.setOnClickListener { viewModel.cycleProAwbMode() }
+        proResetButton.setOnClickListener {
+            activeProSliderParam = null
+            viewModel.resetProControls()
+            updateProSlider()
+        }
+        proSlider.onProgressChangedByUser = { progress ->
+            val camera = viewModel.cameraConfiguration.replayCache.lastOrNull()?.camera
+            when (activeProSliderParam) {
+                ProSliderParam.ISO -> camera?.isoRange?.let { range ->
+                    if (progress <= 0.02f) {
+                        viewModel.setProIso(null)
+                    } else {
+                        val norm = ((progress - 0.02f) / 0.98f).coerceIn(0f, 1f)
+                        val iso = (range.start + (range.endInclusive - range.start) * norm).roundToInt()
+                        viewModel.setProIso(iso)
+                    }
+                }
+                ProSliderParam.SHUTTER -> camera?.exposureTimeRange?.let { range ->
+                    if (progress <= 0.02f) {
+                        viewModel.setProExposureTime(null)
+                    } else {
+                        val norm = ((progress - 0.02f) / 0.98f).coerceIn(0f, 1f)
+                        val minLog = ln(range.start.toDouble().coerceAtLeast(1.0))
+                        val maxLog = ln(range.endInclusive.toDouble().coerceAtLeast(range.start.toDouble() + 1.0))
+                        val ns = exp(minLog + (maxLog - minLog) * norm).roundToLong()
+                        viewModel.setProExposureTime(ns)
+                    }
+                }
+                ProSliderParam.FOCUS -> camera?.takeIf { it.minimumFocusDistance > 0f }?.let { cam ->
+                    if (progress <= 0.02f) {
+                        viewModel.setProFocusDistance(null)
+                    } else {
+                        val norm = ((progress - 0.02f) / 0.98f).coerceIn(0f, 1f)
+                        viewModel.setProFocusDistance(cam.minimumFocusDistance * norm)
+                    }
+                }
+                null -> {}
+            }
+        }
 
         // Set secondary bottom bar button callbacks
         proButton.setOnClickListener {
@@ -726,6 +813,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             viewModel.cameraMode.collectLatest { cameraMode ->
                 // Hide secondary top bar
                 secondaryTopBarLayout.isVisible = false
+                if (!cameraMode.capturesPhotos) {
+                    proControlsLayout.isVisible = false
+                }
 
                 // Update secondary top bar buttons
                 aspectRatioButton.isVisible = cameraMode != CameraMode.VIDEO
@@ -896,6 +986,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 aspectRatioButton.isEnabled = cameraState == CameraState.IDLE
                         && !viewModel.isZoomLocked.value
                 highResolutionButton.isEnabled = cameraState == CameraState.IDLE
+                manualModeButton.isEnabled = cameraState == CameraState.IDLE
                 effectButton.isEnabled = cameraState == CameraState.IDLE
                 settingsButton.isEnabled = cameraState == CameraState.IDLE
 
@@ -1272,6 +1363,50 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         launch {
             viewModel.isPhotoEffectButtonVisible.collectLatest { isPhotoEffectButtonVisible ->
                 effectButton.isVisible = isPhotoEffectButtonVisible
+            }
+        }
+
+        launch {
+            viewModel.isProControlsAvailable.collectLatest { available ->
+                manualModeButton.isVisible = available
+                if (!available) {
+                    proControlsLayout.isVisible = false
+                }
+            }
+        }
+
+        launch {
+            viewModel.proControls.collectLatest { proControls ->
+                val visible = proControls.enabled && viewModel.isProControlsAvailable.value
+                proControlsLayout.isVisible = visible
+                manualModeButton.isSelected = proControls.enabled
+                if (!visible) {
+                    activeProSliderParam = null
+                    proSlider.isVisible = false
+                } else {
+                    val auto = getString(R.string.pro_auto)
+                    proIsoButton.text = getString(
+                        R.string.pro_iso_label,
+                        proControls.iso?.toString() ?: auto,
+                    )
+                    proShutterButton.text = getString(
+                        R.string.pro_shutter_label,
+                        proControls.exposureTimeNs?.let { formatShutterSpeed(it) } ?: auto,
+                    )
+                    proFocusButton.text = getString(
+                        R.string.pro_focus_label,
+                        proControls.focusDistance?.let { "%.2f".format(it) } ?: auto,
+                    )
+                    proAwbButton.text = getString(
+                        R.string.pro_awb_label,
+                        formatAwbMode(proControls.awbMode),
+                    )
+                    updateProSlider()
+                }
+
+                viewModel.cameraConfiguration.replayCache.lastOrNull()?.let { config ->
+                    applyCaptureRequestOptions(config, proControls)
+                }
             }
         }
 
@@ -1711,41 +1846,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         lifecycleScope.launch {
             viewModel.cameraController.initializationFuture.await()
 
-            val camera2CameraControl = viewModel.cameraController.camera2CameraControl ?: run {
-                Log.wtf(LOG_TAG, "Camera2CameraControl not available even with camera ready?")
-                return@launch
-            }
-
-            val camera2Options = cameraConfiguration.camera2Options
-
-            // Set Camera2 CaptureRequest options
-            camera2CameraControl.setCaptureRequestOptions(CaptureRequestOptions.Builder()
-                .setFrameRate(
-                    when (cameraConfiguration) {
-                        is CameraConfiguration.Video -> cameraConfiguration.videoFrameRate
-                        else -> null
-                    }
-                )
-                .setVideoStabilizationMode(
-                    when (cameraConfiguration) {
-                        is CameraConfiguration.Video -> when (
-                            cameraConfiguration.enableVideoStabilization
-                        ) {
-                            true -> VideoStabilizationMode.getMode(cameraConfiguration.camera)
-                            false -> null
-                        }
-
-                        else -> null
-                    } ?: VideoStabilizationMode.OFF
-                )
-                .setEdgeMode(camera2Options.edgeMode)
-                .setNoiseReductionMode(camera2Options.noiseReductionMode)
-                .setShadingMode(camera2Options.shadingMode)
-                .setColorCorrectionAberrationMode(camera2Options.colorCorrectionAberrationMode)
-                .setDistortionCorrectionMode(camera2Options.distortionCorrectionMode)
-                .setHotPixelMode(camera2Options.hotPixelMode)
-                .build()
-            )
+            applyCaptureRequestOptions(cameraConfiguration, viewModel.proControls.value)
         }
 
         // Restore settings that can be set on the fly
@@ -1753,6 +1854,139 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         // Reset exposure level
         viewModel.setExposureCompensationLevel(0.5f)
+    }
+
+    @androidx.annotation.OptIn(androidx.camera.camera2.interop.ExperimentalCamera2Interop::class)
+    private fun applyCaptureRequestOptions(
+        cameraConfiguration: CameraConfiguration,
+        proControls: ProControlsState,
+    ) {
+        val camera2CameraControl = viewModel.cameraController.camera2CameraControl ?: return
+        val camera2Options = cameraConfiguration.camera2Options
+        val useHuaweiModes = viewModel.enableHuaweiCameraModes
+                && !cameraConfiguration.camera.supportsCameraXExtensionMode(
+            cameraConfiguration.extensionMode
+        )
+        val enableRemosaic = viewModel.enableHuaweiCameraModes
+                && cameraConfiguration is CameraConfiguration.Photo
+                && cameraConfiguration.enableHighResolution
+
+        val builder = CaptureRequestOptions.Builder()
+            .setFrameRate(
+                when (cameraConfiguration) {
+                    is CameraConfiguration.Video -> cameraConfiguration.videoFrameRate
+                    else -> null
+                }
+            )
+            .setVideoStabilizationMode(
+                when (cameraConfiguration) {
+                    is CameraConfiguration.Video -> when (
+                        cameraConfiguration.enableVideoStabilization
+                    ) {
+                        true -> VideoStabilizationMode.getMode(cameraConfiguration.camera)
+                        false -> null
+                    }
+
+                    else -> null
+                } ?: VideoStabilizationMode.OFF
+            )
+            .setEdgeMode(camera2Options.edgeMode)
+            .setNoiseReductionMode(camera2Options.noiseReductionMode)
+            .setShadingMode(camera2Options.shadingMode)
+            .setColorCorrectionAberrationMode(camera2Options.colorCorrectionAberrationMode)
+            .setDistortionCorrectionMode(camera2Options.distortionCorrectionMode)
+            .setHotPixelMode(camera2Options.hotPixelMode)
+            .setHuaweiCameraModes(
+                enableHuaweiModes = useHuaweiModes,
+                enableHighResolution = enableRemosaic,
+                extensionMode = (cameraConfiguration as? CameraConfiguration.Photo)?.extensionMode,
+            )
+            .setProControls(
+                proControls = proControls,
+                enableHuaweiModes = viewModel.enableHuaweiCameraModes,
+            )
+
+        runCatching {
+            camera2CameraControl.setCaptureRequestOptions(builder.build())
+        }
+    }
+
+    private fun updateProSlider() {
+        val param = activeProSliderParam
+        val camera = viewModel.cameraConfiguration.replayCache.lastOrNull()?.camera
+        val pro = viewModel.proControls.value
+        if (param == null || camera == null || !pro.enabled) {
+            proSlider.isVisible = false
+            return
+        }
+
+        when (param) {
+            ProSliderParam.ISO -> {
+                val range = camera.isoRange
+                if (range == null) {
+                    proSlider.isVisible = false
+                    return
+                }
+                proSlider.progress = pro.iso?.let { iso ->
+                    val norm = ((iso - range.start).toFloat() /
+                            (range.endInclusive - range.start).coerceAtLeast(1)).coerceIn(0f, 1f)
+                    0.02f + norm * 0.98f
+                } ?: 0f
+                proSlider.textFormatter = {
+                    viewModel.proControls.value.iso?.toString() ?: getString(R.string.pro_auto)
+                }
+            }
+            ProSliderParam.SHUTTER -> {
+                val range = camera.exposureTimeRange
+                if (range == null) {
+                    proSlider.isVisible = false
+                    return
+                }
+                proSlider.progress = pro.exposureTimeNs?.let { ns ->
+                    val minLog = ln(range.start.toDouble().coerceAtLeast(1.0))
+                    val maxLog = ln(range.endInclusive.toDouble().coerceAtLeast(range.start.toDouble() + 1.0))
+                    val norm = ((ln(ns.toDouble().coerceAtLeast(1.0)) - minLog) /
+                            (maxLog - minLog)).toFloat().coerceIn(0f, 1f)
+                    0.02f + norm * 0.98f
+                } ?: 0f
+                proSlider.textFormatter = {
+                    viewModel.proControls.value.exposureTimeNs?.let { formatShutterSpeed(it) }
+                        ?: getString(R.string.pro_auto)
+                }
+            }
+            ProSliderParam.FOCUS -> {
+                if (camera.minimumFocusDistance <= 0f) {
+                    proSlider.isVisible = false
+                    return
+                }
+                proSlider.progress = pro.focusDistance?.let { dist ->
+                    0.02f + (dist / camera.minimumFocusDistance).coerceIn(0f, 1f) * 0.98f
+                } ?: 0f
+                proSlider.textFormatter = {
+                    viewModel.proControls.value.focusDistance?.let { "%.2f".format(it) }
+                        ?: getString(R.string.pro_auto)
+                }
+            }
+        }
+        proSlider.isVisible = true
+    }
+
+    private fun formatShutterSpeed(ns: Long): String {
+        val seconds = ns / 1_000_000_000.0
+        return if (seconds >= 0.5) {
+            "%.1fs".format(seconds)
+        } else {
+            "1/${(1.0 / seconds).roundToInt().coerceAtLeast(1)}"
+        }
+    }
+
+    private fun formatAwbMode(awbMode: Int?): String = when (awbMode) {
+        null, CameraMetadata.CONTROL_AWB_MODE_AUTO -> getString(R.string.pro_auto)
+        CameraMetadata.CONTROL_AWB_MODE_INCANDESCENT -> getString(R.string.awb_incandescent)
+        CameraMetadata.CONTROL_AWB_MODE_FLUORESCENT -> getString(R.string.awb_fluorescent)
+        CameraMetadata.CONTROL_AWB_MODE_DAYLIGHT -> getString(R.string.awb_daylight)
+        CameraMetadata.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT -> getString(R.string.awb_cloudy)
+        else -> awbMode.toString()
     }
 
     private fun updateGalleryButton(uri: Uri?, fromCapture: Boolean) {

@@ -10,6 +10,17 @@ import androidx.camera.extensions.ExtensionMode
 import androidx.camera.video.Quality
 
 /**
+ * Manual Pro mode Camera2 controls state.
+ */
+data class ProControlsState(
+    val enabled: Boolean = false,
+    val iso: Int? = null,
+    val exposureTimeNs: Long? = null,
+    val awbMode: Int? = null,
+    val focusDistance: Float? = null,
+)
+
+/**
  * Camera configuration. Should only contain information about the session that can only be
  * configured at binding time.
  */

@@ -9,6 +9,7 @@ import android.animation.ValueAnimator
 import android.app.Application
 import android.content.Intent
 import android.content.IntentFilter
+import android.hardware.camera2.CameraMetadata
 import android.graphics.ImageFormat
 import android.location.LocationManager
 import android.net.Uri
@@ -39,6 +40,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.callbackFlow
@@ -85,6 +87,7 @@ import org.lineageos.aperture.models.HotPixelMode
 import org.lineageos.aperture.models.IslandItem
 import org.lineageos.aperture.models.NoiseReductionMode
 import org.lineageos.aperture.models.PhotoOutputFormat
+import org.lineageos.aperture.models.ProControlsState
 import org.lineageos.aperture.models.Rotation
 import org.lineageos.aperture.models.ShadingMode
 import org.lineageos.aperture.models.ThermalStatus
@@ -730,6 +733,25 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                 photoCaptureMode != ImageCapture.CAPTURE_MODE_ZERO_SHUTTER_LAG &&
                 cameraConfiguration.camera.supportedExtensionModes.size > 1
     }
+
+    val enableHuaweiCameraModes get() = overlaysRepository.enableHuaweiCameraModes
+
+    private val _proControls = MutableStateFlow(ProControlsState())
+    val proControls = _proControls.asStateFlow()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val isProControlsAvailable = cameraConfiguration
+        .mapLatest { cameraConfiguration ->
+            cameraConfiguration is CameraConfiguration.Photo &&
+                    !cameraConfiguration.camera.isMacro &&
+                    (overlaysRepository.enableHuaweiCameraModes ||
+                            cameraConfiguration.camera.supportsManualControls)
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = false,
+        )
 
     // Video
 
@@ -1464,6 +1486,62 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
             )
         }
 
+    fun toggleProMode() {
+        if (!isProControlsAvailable.value) {
+            return
+        }
+        val current = _proControls.value
+        _proControls.value = if (current.enabled) {
+            ProControlsState(enabled = false)
+        } else {
+            current.copy(enabled = true)
+        }
+    }
+
+    fun setProIso(iso: Int?) {
+        if (_proControls.value.enabled) {
+            _proControls.value = _proControls.value.copy(iso = iso)
+        }
+    }
+
+    fun setProExposureTime(exposureTimeNs: Long?) {
+        if (_proControls.value.enabled) {
+            _proControls.value = _proControls.value.copy(exposureTimeNs = exposureTimeNs)
+        }
+    }
+
+    fun cycleProAwbMode() {
+        if (!_proControls.value.enabled) {
+            return
+        }
+        val modes = _cameraConfiguration.value?.camera?.supportedAwbModes
+            ?.filter { it != CameraMetadata.CONTROL_AWB_MODE_OFF }
+            ?.ifEmpty { listOf(CameraMetadata.CONTROL_AWB_MODE_AUTO) }
+            ?: listOf(CameraMetadata.CONTROL_AWB_MODE_AUTO)
+        val current = _proControls.value.awbMode
+        val nextMode = if (current == null) {
+            modes.firstOrNull { it != CameraMetadata.CONTROL_AWB_MODE_AUTO }
+        } else {
+            val idx = modes.indexOf(current)
+            if (idx < 0 || idx + 1 >= modes.size) null else modes[idx + 1]
+        }
+        _proControls.value = _proControls.value.copy(
+            awbMode = if (nextMode == CameraMetadata.CONTROL_AWB_MODE_AUTO) null else nextMode
+        )
+    }
+
+    fun setProFocusDistance(focusDistance: Float?) {
+        if (_proControls.value.enabled) {
+            _proControls.value = _proControls.value.copy(focusDistance = focusDistance)
+        }
+    }
+
+    fun resetProControls() {
+        if (_proControls.value.enabled) {
+            _proControls.value = ProControlsState(enabled = true)
+        }
+    }
+
     /**
      * Toggle high resolution photos.
      */
@@ -1731,7 +1809,11 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     private fun createInitialCameraConfiguration(
         camera: Camera,
         cameraMode: CameraMode,
-    ) = when (cameraMode) {
+    ): CameraConfiguration {
+        if (!cameraMode.capturesPhotos) {
+            _proControls.value = ProControlsState(enabled = false)
+        }
+        return when (cameraMode) {
         CameraMode.PHOTO, CameraMode.MACRO -> {
             // Enable ZSL when requested by the user and supported by the camera
             val photoCaptureMode = when (
@@ -1826,6 +1908,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         CameraMode.QR -> CameraConfiguration.Qr(
             camera = camera,
         )
+        }
     }
 
     private fun supportsPhotoHighResolution(camera: Camera) =

@@ -20,6 +20,7 @@ import androidx.camera.core.CameraState
 import androidx.camera.core.ExperimentalLensFacing
 import androidx.camera.core.ExperimentalZeroShutterLag
 import androidx.camera.core.ImageCapture
+import androidx.camera.extensions.ExtensionMode
 import androidx.camera.extensions.ExtensionsManager
 import androidx.camera.video.Quality
 import androidx.camera.video.QualitySelector
@@ -44,6 +45,7 @@ class Camera private constructor(
     val logicalZoomRatios: SortedMap<Float, Float>,
     additionalVideoFrameRates: Map<Quality, Map<FrameRate, Boolean>>,
     val supportedExtensionModes: Set<Int>,
+    private val cameraXExtensionModes: Set<Int>,
     val isMacro: Boolean,
 ) {
     /**
@@ -143,6 +145,25 @@ class Camera private constructor(
     ).orEmpty().toList() + jpegOutputSizes.filter { exceedsActiveArray(it) }
 
     val supportsHighResolution = highResolutionJpegSizes.isNotEmpty()
+
+    val isoRange: ClosedRange<Int>? = camera2CameraInfo.getCameraCharacteristic(
+        CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE
+    )?.toClosedRange()
+
+    val exposureTimeRange: ClosedRange<Long>? = camera2CameraInfo.getCameraCharacteristic(
+        CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE
+    )?.toClosedRange()
+
+    val minimumFocusDistance: Float = camera2CameraInfo.getCameraCharacteristic(
+        CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE
+    ) ?: 0f
+
+    val supportedAwbModes: List<Int> = camera2CameraInfo.getCameraCharacteristic(
+        CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES
+    )?.toList().orEmpty()
+
+    val supportsManualControls: Boolean = !isMacro &&
+            (isoRange != null || exposureTimeRange != null || minimumFocusDistance > 0f || supportedAwbModes.size > 1)
 
     val highResolutionMegapixels = highResolutionJpegSizes.maxOfOrNull { it.megapixels() } ?: 0
 
@@ -311,6 +332,10 @@ class Camera private constructor(
         return supportedExtensionModes.contains(extensionMode)
     }
 
+    fun supportsCameraXExtensionMode(extensionMode: Int): Boolean {
+        return cameraXExtensionModes.contains(extensionMode)
+    }
+
     fun supportsCameraMode(cameraMode: CameraMode): Boolean {
         return when (cameraMode) {
             CameraMode.MACRO -> isMacro
@@ -358,16 +383,27 @@ class Camera private constructor(
             }.toSortedMap()
             val additionalVideoFrameRates =
                 overlaysRepository.additionalVideoConfigurations[cameraId].orEmpty()
-            val supportedExtensionModes = extensionsManager.getSupportedModes(
+            val cameraXExtensionModes = extensionsManager.getSupportedModes(
                 cameraXCameraInfo.cameraSelector
             )
+            val isMacro = cameraId in overlaysRepository.macroCameraIds
+            val supportedExtensionModes = buildSet {
+                addAll(cameraXExtensionModes)
+                if (overlaysRepository.enableHuaweiCameraModes && !isMacro) {
+                    add(ExtensionMode.NONE)
+                    add(ExtensionMode.BOKEH)
+                    add(ExtensionMode.HDR)
+                    add(ExtensionMode.NIGHT)
+                }
+            }
 
             return Camera(
                 cameraXCameraInfo,
                 logicalZoomRatios,
                 additionalVideoFrameRates,
                 supportedExtensionModes,
-                cameraId in overlaysRepository.macroCameraIds,
+                cameraXExtensionModes,
+                isMacro,
             )
         }
     }
