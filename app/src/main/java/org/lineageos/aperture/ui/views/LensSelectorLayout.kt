@@ -10,6 +10,7 @@ import android.content.Context
 import android.icu.text.DecimalFormat
 import android.icu.text.DecimalFormatSymbols
 import android.util.AttributeSet
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.ViewConfiguration
@@ -48,6 +49,17 @@ class LensSelectorLayout @JvmOverloads constructor(
     private var downX = 0f
     private var lastX = 0f
     private var draggingZoom = false
+    private var touchDownActive = false
+
+    private val longPressRunnable = Runnable {
+        if (touchDownActive && zoomDragEnabled && !draggingZoom) {
+            draggingZoom = true
+            parent?.requestDisallowInterceptTouchEvent(true)
+            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            cancelChildTouches()
+            onZoomDragStartCallback()
+        }
+    }
 
     var onCameraChangeCallback: (camera: Camera) -> Unit = {}
     var onZoomRatioChangeCallback: (zoomRatio: Float) -> Unit = {}
@@ -58,6 +70,9 @@ class LensSelectorLayout @JvmOverloads constructor(
 
     fun setZoomDragEnabled(enabled: Boolean) {
         zoomDragEnabled = enabled
+        if (!enabled) {
+            removeCallbacks(longPressRunnable)
+        }
     }
 
     fun getDisplayZoomMultiplier(): Float = if (!::activeCamera.isInitialized || usesLogicalZoomRatio) {
@@ -66,73 +81,66 @@ class LensSelectorLayout @JvmOverloads constructor(
         activeCamera.intrinsicZoomRatio.coerceAtLeast(0.1f)
     }
 
-    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+    override fun onDetachedFromWindow() {
+        removeCallbacks(longPressRunnable)
+        super.onDetachedFromWindow()
+    }
+
+    private fun cancelChildTouches() {
+        val now = android.os.SystemClock.uptimeMillis()
+        val cancelEvent = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+        super.dispatchTouchEvent(cancelEvent)
+        cancelEvent.recycle()
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (!zoomDragEnabled) {
-            return super.onInterceptTouchEvent(ev)
+            return super.dispatchTouchEvent(ev)
         }
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = ev.x
                 lastX = ev.x
                 draggingZoom = false
+                touchDownActive = true
+                removeCallbacks(longPressRunnable)
+                postDelayed(longPressRunnable, LONG_PRESS_DELAY_MS)
+                return super.dispatchTouchEvent(ev)
             }
 
             MotionEvent.ACTION_MOVE -> {
                 if (!draggingZoom && abs(ev.x - downX) > touchSlop) {
+                    removeCallbacks(longPressRunnable)
                     draggingZoom = true
                     lastX = ev.x
                     parent?.requestDisallowInterceptTouchEvent(true)
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    cancelChildTouches()
                     onZoomDragStartCallback()
                     return true
                 }
-            }
-
-            MotionEvent.ACTION_UP,
-            MotionEvent.ACTION_CANCEL -> {
-                draggingZoom = false
-            }
-        }
-        return super.onInterceptTouchEvent(ev)
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (!zoomDragEnabled) {
-            return super.onTouchEvent(event)
-        }
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                downX = event.x
-                lastX = event.x
-                draggingZoom = false
-                return true
-            }
-
-            MotionEvent.ACTION_MOVE -> {
-                if (!draggingZoom && abs(event.x - downX) > touchSlop) {
-                    draggingZoom = true
-                    lastX = event.x
-                    parent?.requestDisallowInterceptTouchEvent(true)
-                    onZoomDragStartCallback()
-                }
                 if (draggingZoom) {
-                    val dx = event.x - lastX
-                    lastX = event.x
+                    val dx = ev.x - lastX
+                    lastX = ev.x
                     onZoomDragMoveCallback(dx)
                     return true
                 }
+                return super.dispatchTouchEvent(ev)
             }
 
             MotionEvent.ACTION_UP,
             MotionEvent.ACTION_CANCEL -> {
+                touchDownActive = false
+                removeCallbacks(longPressRunnable)
                 if (draggingZoom) {
                     draggingZoom = false
                     onZoomDragEndCallback()
                     return true
                 }
+                return super.dispatchTouchEvent(ev)
             }
         }
-        return super.onTouchEvent(event)
+        return super.dispatchTouchEvent(ev)
     }
 
     fun setCamera(activeCamera: Camera, availableCameras: Collection<Camera>) {
@@ -278,6 +286,7 @@ class LensSelectorLayout @JvmOverloads constructor(
     }
 
     companion object {
+        private const val LONG_PRESS_DELAY_MS = 300L
         private val DECIMAL_FORMAT_SYMBOLS = DecimalFormatSymbols(Locale.US)
 
         private val ZOOM_RATIO_FORMATTER = DecimalFormat("0.#", DECIMAL_FORMAT_SYMBOLS)

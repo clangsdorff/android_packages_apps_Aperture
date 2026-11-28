@@ -167,6 +167,7 @@ import org.lineageos.aperture.viewmodels.CameraViewModel
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
 import java.io.InputStream
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.reflect.safeCast
 import androidx.camera.core.CameraState as CameraXCameraState
@@ -352,6 +353,12 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             when (it) {
                 is ZoomGestureDetector.ZoomEvent.Begin -> {
                     zoomGestureDetectorIsInProgress = true
+                    if (!viewModel.isZoomLocked.value) {
+                        showArcZoomSlider(autoHide = false)
+                        viewModel.zoomState.value?.let { z ->
+                            showZoomHud(z.zoomRatio, autoHide = false)
+                        }
+                    }
                 }
 
                 is ZoomGestureDetector.ZoomEvent.Move -> {
@@ -366,6 +373,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
                 is ZoomGestureDetector.ZoomEvent.End -> {
                     zoomGestureDetectorIsInProgress = false
+                    if (!viewModel.isBurstCapturing.value) {
+                        hideBigCenterHud()
+                    }
+                    scheduleHideArcZoomSlider()
                 }
             }
             true
@@ -380,8 +391,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             super.handleMessage(msg)
             when (msg.what) {
                 MSG_HIDE_ZOOM_SLIDER -> {
-                    if (!arcZoomView.isUserDragging) {
-                        arcZoomView.isVisible = false
+                    if (!arcZoomView.isUserDragging && !zoomGestureDetectorIsInProgress) {
+                        hideArcZoomSlider()
                     }
                 }
 
@@ -746,18 +757,26 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         arcZoomView.onZoomRatioChangedByUser = { zoomRatio ->
             if (!viewModel.isZoomLocked.value) {
                 viewModel.cameraController.setZoomRatio(zoomRatio)
+                showZoomHud(zoomRatio, autoHide = false)
             }
         }
         arcZoomView.onZoomStopSelected = { zoomRatio ->
             if (!viewModel.isZoomLocked.value) {
                 viewModel.smoothZoom(zoomRatio)
+                showZoomHud(zoomRatio, autoHide = true)
                 scheduleHideArcZoomSlider()
             }
         }
         arcZoomView.onInteractionChanged = { active ->
             if (active) {
                 handler.removeMessages(MSG_HIDE_ZOOM_SLIDER)
+                viewModel.zoomState.value?.let { z ->
+                    showZoomHud(z.zoomRatio, autoHide = false)
+                }
             } else {
+                if (!viewModel.isBurstCapturing.value) {
+                    hideBigCenterHud()
+                }
                 scheduleHideArcZoomSlider()
             }
         }
@@ -891,19 +910,24 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
         lensSelectorLayout.onZoomRatioChangeCallback = {
             viewModel.smoothZoom(it)
+            showZoomHud(it, autoHide = true)
         }
         lensSelectorLayout.onActiveZoomTapCallback = {
-            if (!viewModel.isZoomLocked.value) {
-                val zoomState = viewModel.zoomState.value
+            val zoomState = viewModel.zoomState.value
+            if (!viewModel.isZoomLocked.value &&
+                zoomState != null &&
+                zoomState.minZoomRatio != zoomState.maxZoomRatio
+            ) {
+                val targetZoom = if (abs(zoomState.zoomRatio - 1f) <= 0.1f) {
+                    2f.coerceAtMost(zoomState.maxZoomRatio)
+                } else {
+                    1f
+                }
+                lensSelectorLayout.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                viewModel.smoothZoom(targetZoom)
+                showZoomHud(targetZoom, autoHide = true)
                 if (arcZoomView.isVisible) {
-                    if (zoomState != null && abs(zoomState.zoomRatio - 1f) > 0.05f) {
-                        viewModel.resetZoom()
-                        scheduleHideArcZoomSlider()
-                    } else {
-                        hideArcZoomSlider()
-                    }
-                } else if (zoomState != null && zoomState.minZoomRatio != zoomState.maxZoomRatio) {
-                    showArcZoomSlider(autoHide = true)
+                    scheduleHideArcZoomSlider()
                 }
             }
         }
@@ -915,6 +939,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             ) {
                 showArcZoomSlider(autoHide = false)
                 arcZoomView.beginExternalDrag()
+                showZoomHud(zoomState.zoomRatio, autoHide = false)
             }
         }
         lensSelectorLayout.onZoomDragMoveCallback = { dx ->
@@ -1647,8 +1672,13 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     val previous = lastObservedZoomRatio
                     lastObservedZoomRatio = it.zoomRatio
                     val zoomChanged = previous != null && abs(it.zoomRatio - previous) > 0.01f
-                    if (zoomGestureDetectorIsInProgress || zoomChanged) {
-                        showArcZoomSlider(autoHide = !arcZoomView.isUserDragging)
+                    if (zoomGestureDetectorIsInProgress) {
+                        showArcZoomSlider(autoHide = false)
+                        showZoomHud(it.zoomRatio, autoHide = false)
+                    } else if (arcZoomView.isUserDragging) {
+                        showZoomHud(it.zoomRatio, autoHide = false)
+                    } else if (zoomChanged && arcZoomView.isVisible) {
+                        scheduleHideArcZoomSlider()
                     }
                 }
             }
@@ -2562,6 +2592,19 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
     }
 
+    private fun showZoomHud(zoomRatio: Float, autoHide: Boolean) {
+        if (viewModel.isBurstCapturing.value) {
+            return
+        }
+        val displayZoom = (zoomRatio * lensSelectorLayout.getDisplayZoomMultiplier()).coerceAtLeast(0.1f)
+        val formatted = String.format(Locale.US, "%.1f", displayZoom)
+        showBigCenterHud(
+            mainText = formatted,
+            suffixText = "x",
+            autoHideMs = if (autoHide) ZOOM_HUD_HOLD_MS else 0L,
+        )
+    }
+
     private fun showArcZoomSlider(autoHide: Boolean) {
         if (viewModel.isMoreGridVisible.value || viewModel.isZoomLocked.value) {
             return
@@ -2570,7 +2613,21 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             activeProParam = null
             updateProPanel()
         }
-        arcZoomView.isVisible = true
+        arcZoomView.animate().cancel()
+        if (!arcZoomView.isVisible) {
+            arcZoomView.alpha = 0f
+            arcZoomView.translationY = 16.px.toFloat()
+            arcZoomView.isVisible = true
+            arcZoomView.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(150L)
+                .setInterpolator(STANDARD_INTERPOLATOR)
+                .start()
+        } else {
+            arcZoomView.alpha = 1f
+            arcZoomView.translationY = 0f
+        }
         if (autoHide) {
             scheduleHideArcZoomSlider()
         } else {
@@ -2580,12 +2637,28 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     private fun scheduleHideArcZoomSlider() {
         handler.removeMessages(MSG_HIDE_ZOOM_SLIDER)
-        handler.sendMessageDelayed(handler.obtainMessage(MSG_HIDE_ZOOM_SLIDER), 2200)
+        handler.sendMessageDelayed(
+            handler.obtainMessage(MSG_HIDE_ZOOM_SLIDER),
+            ZOOM_SLIDER_AUTO_HIDE_MS,
+        )
     }
 
     private fun hideArcZoomSlider() {
         handler.removeMessages(MSG_HIDE_ZOOM_SLIDER)
-        arcZoomView.isVisible = false
+        if (!arcZoomView.isVisible) {
+            return
+        }
+        arcZoomView.animate().cancel()
+        arcZoomView.animate()
+            .alpha(0f)
+            .translationY(12.px.toFloat())
+            .setDuration(100L)
+            .withEndAction {
+                arcZoomView.isVisible = false
+                arcZoomView.alpha = 1f
+                arcZoomView.translationY = 0f
+            }
+            .start()
     }
 
     private fun rebuildMoreModesGrid(items: List<MoreModeItem>, highResMp: Int) {
@@ -3370,6 +3443,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         private const val MSG_HIDE_BIG_HUD = 5
 
         private const val SHUTTER_LONG_PRESS_MS = 800L
+        private const val ZOOM_SLIDER_AUTO_HIDE_MS = 1500L
+        private const val ZOOM_HUD_HOLD_MS = 350L
         private val BURST_COUNT_FORMATTER = DecimalFormat("00")
 
         // We need to return something small enough so as not to overwhelm Binder. 1MB is the
