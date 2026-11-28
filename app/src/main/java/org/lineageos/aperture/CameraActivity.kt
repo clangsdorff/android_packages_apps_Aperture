@@ -188,6 +188,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val centerBigText by lazy { findViewById<TextView>(R.id.centerBigText) }
     private val highResolutionButton by lazy { findViewById<Button>(R.id.highResolutionButton) }
     private val cameraModeSelectorLayout by lazy { findViewById<CameraModeSelectorLayout>(R.id.cameraModeSelectorLayout) }
+    private val captureFlyThumbnail by lazy { findViewById<CardView>(R.id.captureFlyThumbnail) }
+    private val captureFlyThumbnailImage by lazy { findViewById<ImageView>(R.id.captureFlyThumbnailImage) }
     private val capturePreviewLayout by lazy { findViewById<CapturePreviewLayout>(R.id.capturePreviewLayout) }
     private val countDownView by lazy { findViewById<CountDownView>(R.id.countDownView) }
     private val effectButton by lazy { findViewById<Button>(R.id.effectButton) }
@@ -385,6 +387,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private var zoomGestureDetectorIsInProgress = false
     private var lastObservedZoomRatio: Float? = null
     private var shutterLongPressTriggered = false
+    private var volumeShutterConsumedOnDown = false
+    private var volumeKeyZoomActive = false
+    private var thumbnailFlyAnimator: Animator? = null
+    private var galleryPopAnimator: Animator? = null
 
     private val handler = object : Handler(Looper.getMainLooper()) {
         override fun handleMessage(msg: Message) {
@@ -621,6 +627,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             updateProPanel()
         }
         proScaleRuler.onStepSelectedByUser = { index ->
+            viewModel.cameraSoundsUtils.playProGearSlide()
             when (activeProParam) {
                 ProParam.ISO -> proIsoStops.getOrNull(index)?.let { viewModel.setProIso(it) }
                 ProParam.SHUTTER -> proShutterStopsNs.getOrNull(index)?.let {
@@ -967,6 +974,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         cameraModeSelectorLayout.onUiModeSelectedCallback = {
             viewModel.selectUiMode(it)
         }
+        cameraModeSelectorLayout.onModeTickCallback = {
+            viewModel.cameraSoundsUtils.playModeGearSlide()
+        }
 
         activeSubModeCloseButton.setOnClickListener {
             viewModel.exitMoreSubMode()
@@ -1123,6 +1133,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     is Event.PhotoCaptureStatus -> when (event) {
                         is Event.PhotoCaptureStatus.CaptureStarted -> {
                             if (!viewModel.isBurstCapturing.value) {
+                                if (!viewModel.inSingleCaptureMode.value) {
+                                    playCaptureFlyToGalleryAnimation()
+                                }
                                 viewFinder.foreground = ColorDrawable(Color.BLACK)
                                 ValueAnimator.ofInt(190, 0).apply {
                                     duration = 60L
@@ -3028,6 +3041,96 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         else -> awbMode.toString()
     }
 
+    private fun playCaptureFlyToGalleryAnimation() {
+        val snapshot = viewFinder.bitmap ?: return
+        if (!galleryButtonCardView.isVisible || galleryButtonCardView.width <= 0) {
+            return
+        }
+        thumbnailFlyAnimator?.cancel()
+
+        captureFlyThumbnailImage.setImageBitmap(snapshot)
+        captureFlyThumbnail.isVisible = true
+        captureFlyThumbnail.alpha = 0.95f
+        captureFlyThumbnail.scaleX = 1f
+        captureFlyThumbnail.scaleY = 1f
+        captureFlyThumbnail.translationX = 0f
+        captureFlyThumbnail.translationY = 0f
+
+        captureFlyThumbnail.post {
+            val flyLoc = IntArray(2)
+            val galleryLoc = IntArray(2)
+            captureFlyThumbnail.getLocationInWindow(flyLoc)
+            galleryButtonCardView.getLocationInWindow(galleryLoc)
+
+            val flyCx = flyLoc[0] + captureFlyThumbnail.width / 2f
+            val flyCy = flyLoc[1] + captureFlyThumbnail.height / 2f
+            val targetCx = galleryLoc[0] + galleryButtonCardView.width / 2f
+            val targetCy = galleryLoc[1] + galleryButtonCardView.height / 2f
+
+            val targetScaleX =
+                (galleryButtonCardView.width.toFloat() / captureFlyThumbnail.width.coerceAtLeast(1))
+                    .coerceIn(0.15f, 1f)
+            val targetScaleY =
+                (galleryButtonCardView.height.toFloat() / captureFlyThumbnail.height.coerceAtLeast(1))
+                    .coerceIn(0.15f, 1f)
+
+            thumbnailFlyAnimator = AnimatorSet().apply {
+                duration = 220L
+                interpolator = STANDARD_INTERPOLATOR
+                playTogether(
+                    ObjectAnimator.ofFloat(captureFlyThumbnail, View.TRANSLATION_X, 0f, targetCx - flyCx),
+                    ObjectAnimator.ofFloat(captureFlyThumbnail, View.TRANSLATION_Y, 0f, targetCy - flyCy),
+                    ObjectAnimator.ofFloat(captureFlyThumbnail, View.SCALE_X, 1f, targetScaleX),
+                    ObjectAnimator.ofFloat(captureFlyThumbnail, View.SCALE_Y, 1f, targetScaleY),
+                    ObjectAnimator.ofFloat(captureFlyThumbnail, View.ALPHA, 0.95f, 0.2f),
+                )
+                addListener(object : AnimatorListenerAdapter() {
+                    private var cancelled = false
+
+                    override fun onAnimationCancel(animation: Animator) {
+                        cancelled = true
+                    }
+
+                    override fun onAnimationEnd(animation: Animator) {
+                        if (!cancelled) {
+                            captureFlyThumbnail.isVisible = false
+                            captureFlyThumbnailImage.setImageDrawable(null)
+                        }
+                    }
+                })
+                start()
+            }
+        }
+    }
+
+    private fun playGalleryThumbnailPopAnimation(isBurst: Boolean) {
+        galleryPopAnimator?.cancel()
+        val targetView: View = if (isBurst) galleryButtonPreviewImageView else galleryButtonCardView
+        val scaleAnim = AnimatorSet().apply {
+            duration = 250L
+            interpolator = STANDARD_INTERPOLATOR
+            playTogether(
+                ObjectAnimator.ofFloat(targetView, View.SCALE_X, 1.5f, 1f),
+                ObjectAnimator.ofFloat(targetView, View.SCALE_Y, 1.5f, 1f),
+            )
+        }
+        val alphaAnim = ObjectAnimator.ofFloat(galleryButtonPreviewImageView, View.ALPHA, 0f, 1f).apply {
+            duration = 100L
+            interpolator = SHARP_INTERPOLATOR
+        }
+        galleryPopAnimator = AnimatorSet().apply {
+            playTogether(scaleAnim, alphaAnim)
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    targetView.scaleX = 1f
+                    targetView.scaleY = 1f
+                    galleryButtonPreviewImageView.alpha = 1f
+                }
+            })
+            start()
+        }
+    }
+
     private fun updateGalleryButton(uri: Uri?, fromCapture: Boolean) {
         runOnUiThread {
             val keyguardLocked = keyguardManager.isKeyguardLocked
@@ -3067,6 +3170,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                         onSuccess = { _, _ ->
                             galleryButtonPreviewImageView.isVisible = true
                             galleryButtonIconImageView.isVisible = false
+                            if (fromCapture) {
+                                playGalleryThumbnailPopAnimation(viewModel.isBurstCapturing.value)
+                            }
                         }
                     )
                 }
@@ -3325,19 +3431,43 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         when (gestureAction) {
             GestureAction.SHUTTER -> {
-                if (viewModel.cameraMode.value == CameraMode.VIDEO
-                    && viewModel.isShutterButtonEnabled.value
-                    && event?.repeatCount == 0
-                ) {
-                    shutterButton.performClick()
+                if (event?.repeatCount == 0 && viewModel.isShutterButtonEnabled.value) {
+                    if (viewModel.cameraMode.value == CameraMode.VIDEO) {
+                        volumeShutterConsumedOnDown = true
+                        shutterButton.performClick()
+                    } else if (viewModel.cameraMode.value != CameraMode.QR) {
+                        volumeShutterConsumedOnDown = false
+                        shutterLongPressTriggered = false
+                        shutterButton.animatePressDown()
+                        if (viewModel.canBurstCapture()) {
+                            handler.removeMessages(MSG_SHUTTER_LONG_PRESS)
+                            handler.sendEmptyMessageDelayed(
+                                MSG_SHUTTER_LONG_PRESS,
+                                SHUTTER_LONG_PRESS_MS,
+                            )
+                        }
+                    }
                 }
                 true
             }
 
             GestureAction.FOCUS -> {
-                if (event?.repeatCount == 0) {
-                    viewFinderTouchEvent = null
-                    viewFinder.performClick()
+                if (viewModel.stepProFocus(increase)) {
+                    updateProPanel()
+                } else if (event?.repeatCount == 0) {
+                    val cx = viewFinder.width / 2f
+                    val cy = viewFinder.height / 2f
+                    val point = viewFinder.meteringPointFactory.createPoint(cx, cy)
+                    val action = FocusMeteringAction.Builder(point).build()
+                    focusOverlayView.showFocusStart(cx, cy, locked = false)
+                    val future = viewModel.cameraController.cameraControl?.startFocusAndMetering(action)
+                    future?.addListener(
+                        {
+                            val ok = runCatching { future.get().isFocusSuccessful }.getOrDefault(true)
+                            focusOverlayView.onFocusCompleted(ok)
+                        },
+                        ContextCompat.getMainExecutor(this),
+                    )
                 }
                 true
             }
@@ -3352,9 +3482,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             }
 
             GestureAction.ZOOM -> {
-                when (increase) {
-                    true -> viewModel.zoomIn()
-                    false -> viewModel.zoomOut()
+                val nextZoom = viewModel.stepZoom(increase)
+                if (nextZoom != null) {
+                    volumeKeyZoomActive = true
+                    showArcZoomSlider(autoHide = false)
+                    showZoomHud(nextZoom, autoHide = false)
                 }
                 true
             }
@@ -3393,11 +3525,18 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         when (gestureAction) {
             GestureAction.SHUTTER -> {
-                if (viewModel.cameraMode.value != CameraMode.QR
-                    && viewModel.isShutterButtonEnabled.value
+                handler.removeMessages(MSG_SHUTTER_LONG_PRESS)
+                shutterButton.animatePressRelease()
+                if (shutterLongPressTriggered) {
+                    shutterLongPressTriggered = false
+                    viewModel.stopBurstCapture()
+                } else if (!volumeShutterConsumedOnDown &&
+                    viewModel.cameraMode.value != CameraMode.QR &&
+                    viewModel.isShutterButtonEnabled.value
                 ) {
                     shutterButton.performClick()
                 }
+                volumeShutterConsumedOnDown = false
                 true
             }
 
@@ -3410,12 +3549,19 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             }
 
             GestureAction.ZOOM -> {
+                if (volumeKeyZoomActive) {
+                    volumeKeyZoomActive = false
+                    if (!viewModel.isBurstCapturing.value) {
+                        hideBigCenterHud()
+                    }
+                    scheduleHideArcZoomSlider()
+                }
                 true
             }
 
             GestureAction.DEFAULT -> {
                 if (hardwareKey.supportsDefault) {
-                    super.onKeyDown(keyCode, event)
+                    super.onKeyUp(keyCode, event)
                 } else {
                     Log.wtf(
                         LOG_TAG,

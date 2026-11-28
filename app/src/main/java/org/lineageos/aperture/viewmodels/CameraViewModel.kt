@@ -114,7 +114,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     private val powerManager = applicationContext.getSystemService(PowerManager::class.java)
 
     // Camera sounds
-    val cameraSoundsUtils = CameraSoundsUtils(preferencesRepository)
+    val cameraSoundsUtils = CameraSoundsUtils(applicationContext, preferencesRepository)
 
     // Orientation
     private val orientation = callbackFlow {
@@ -1565,10 +1565,12 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                     }
 
                     is VideoRecordEvent.Pause -> {
+                        cameraSoundsUtils.playVideoPause()
                         cameraState.value = CameraState.RECORDING_VIDEO_PAUSED
                     }
 
                     is VideoRecordEvent.Resume -> {
+                        cameraSoundsUtils.playVideoResume()
                         cameraState.value = CameraState.RECORDING_VIDEO
                     }
 
@@ -2235,6 +2237,33 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
      */
     fun zoomOut() = zoomState.value?.zoomRatio?.let {
         smoothZoom(it.previousPowerOfTwo())
+    }
+
+    fun stepZoom(zoomIn: Boolean): Float? {
+        if (isZoomLocked.value) {
+            return null
+        }
+        val state = zoomState.value ?: return null
+        if (state.minZoomRatio == state.maxZoomRatio) {
+            return null
+        }
+        val factor = if (zoomIn) 1.15f else (1f / 1.15f)
+        val next = (state.zoomRatio * factor).coerceIn(state.minZoomRatio, state.maxZoomRatio)
+        cameraController.setZoomRatio(next)
+        return next
+    }
+
+    fun stepProFocus(focusUp: Boolean): Boolean {
+        val pro = _proControls.value
+        val camera = _cameraConfiguration.value?.camera ?: return false
+        val minDist = camera.minimumFocusDistance
+        if (!pro.enabled || pro.focusDistance == null || minDist <= 0f) {
+            return false
+        }
+        val step = minDist / 30f
+        val next = (pro.focusDistance + if (focusUp) -step else step).coerceIn(0f, minDist)
+        setProFocusDistance(next)
+        return true
     }
 
     fun setSaveLocation(saveLocation: Boolean?) {
