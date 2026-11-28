@@ -40,6 +40,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
@@ -145,6 +146,7 @@ import org.lineageos.aperture.ui.views.LensSelectorLayout
 import org.lineageos.aperture.ui.views.LevelerView
 import org.lineageos.aperture.ui.views.PreviewBlurView
 import org.lineageos.aperture.ui.views.ProScaleRulerView
+import org.lineageos.aperture.ui.views.SwipeableLinearLayout
 import org.lineageos.aperture.ui.views.VerticalSlider
 import org.lineageos.aperture.utils.ExifUtils
 import org.lineageos.aperture.utils.GoogleLensUtils
@@ -190,7 +192,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val mainLayout by lazy { findViewById<ConstraintLayout>(R.id.mainLayout) }
     private val manualModeButton by lazy { findViewById<Button>(R.id.manualModeButton) }
     private val moreModesGrid by lazy { findViewById<GridLayout>(R.id.moreModesGrid) }
-    private val moreModesOverlay by lazy { findViewById<LinearLayout>(R.id.moreModesOverlay) }
+    private val moreModesOverlay by lazy { findViewById<SwipeableLinearLayout>(R.id.moreModesOverlay) }
     private val primaryBarLayout by lazy { findViewById<ConstraintLayout>(R.id.primaryBarLayout) }
     private val proActiveValueText by lazy { findViewById<TextView>(R.id.proActiveValueText) }
     private val proAfIndicator by lazy { findViewById<View>(R.id.proAfIndicator) }
@@ -270,6 +272,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val isGoogleLensAvailable by lazy { GoogleLensUtils.isGoogleLensAvailable(this) }
 
     private var viewFinderTouchEvent: MotionEvent? = null
+    private var viewFinderDownX = 0f
+    private var viewFinderDownY = 0f
+    private var viewFinderMultiTouch = false
+    private var viewFinderSwipeConsumed = false
     private val gestureDetector by lazy {
         GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onSingleTapUp(e: MotionEvent): Boolean {
@@ -280,20 +286,25 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             override fun onFling(
                 e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float
             ): Boolean {
-                return e1?.let {
-                    if (!handler.hasMessages(MSG_ON_PINCH_TO_ZOOM) &&
-                        abs(it.x - e2.x) > 75 * resources.displayMetrics.density
-                    ) {
-                        if (e2.x > it.x) {
-                            // Left to right
-                            viewModel.previousUiMode()
-                        } else {
-                            // Right to left
-                            viewModel.nextUiMode()
-                        }
+                val start = e1 ?: return false
+                if (viewFinderMultiTouch || viewFinderSwipeConsumed ||
+                    handler.hasMessages(MSG_ON_PINCH_TO_ZOOM)
+                ) {
+                    return false
+                }
+                val dx = e2.x - start.x
+                val dy = e2.y - start.y
+                val minFlingPx = 48f * resources.displayMetrics.density
+                if (abs(dx) > minFlingPx && abs(dx) > abs(dy) * 1.25f) {
+                    viewFinderSwipeConsumed = true
+                    if (dx > 0f) {
+                        viewModel.previousUiMode()
+                    } else {
+                        viewModel.nextUiMode()
                     }
-                    true
-                } ?: false
+                    return true
+                }
+                return false
             }
         })
     }
@@ -583,18 +594,65 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         // Observe manual focus
         viewFinder.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    viewFinderDownX = event.x
+                    viewFinderDownY = event.y
+                    viewFinderMultiTouch = false
+                    viewFinderSwipeConsumed = false
+                }
+
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    viewFinderMultiTouch = true
+                }
+            }
             if (zoomGestureDetector.onTouchEvent(event) && zoomGestureDetectorIsInProgress) {
                 return@setOnTouchListener true
             }
-            return@setOnTouchListener gestureDetector.onTouchEvent(event)
+            if (gestureDetector.onTouchEvent(event)) {
+                return@setOnTouchListener true
+            }
+            when (event.actionMasked) {
+                MotionEvent.ACTION_MOVE -> {
+                    if (!viewFinderMultiTouch &&
+                        !viewFinderSwipeConsumed &&
+                        !handler.hasMessages(MSG_ON_PINCH_TO_ZOOM)
+                    ) {
+                        val dx = event.x - viewFinderDownX
+                        val dy = event.y - viewFinderDownY
+                        val dragThresholdPx = 72f * resources.displayMetrics.density
+                        if (abs(dx) > dragThresholdPx && abs(dx) > abs(dy) * 1.35f) {
+                            viewFinderSwipeConsumed = true
+                            if (dx > 0f) {
+                                viewModel.previousUiMode()
+                            } else {
+                                viewModel.nextUiMode()
+                            }
+                            return@setOnTouchListener true
+                        }
+                    }
+                }
+
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_CANCEL -> {
+                    val consumed = viewFinderSwipeConsumed
+                    viewFinderSwipeConsumed = false
+                    viewFinderMultiTouch = false
+                    if (consumed) {
+                        return@setOnTouchListener true
+                    }
+                }
+            }
+            return@setOnTouchListener viewFinderSwipeConsumed
         }
         viewFinder.setOnClickListener {
-            // Reset exposure level to 0 EV
-            viewModel.setExposureCompensationLevel(0.5f)
+            if (!viewModel.proControls.value.enabled) {
+                viewModel.setExposureCompensationLevel(0.5f)
 
-            exposureLevel.isVisible = true
-            handler.removeMessages(MSG_HIDE_EXPOSURE_SLIDER)
-            handler.sendMessageDelayed(handler.obtainMessage(MSG_HIDE_EXPOSURE_SLIDER), 2000)
+                exposureLevel.isVisible = true
+                handler.removeMessages(MSG_HIDE_EXPOSURE_SLIDER)
+                handler.sendMessageDelayed(handler.obtainMessage(MSG_HIDE_EXPOSURE_SLIDER), 2000)
+            }
 
             secondaryTopBarLayout.hideToTop()
             hideArcZoomSlider()
@@ -754,10 +812,45 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             viewModel.exitMoreSubMode()
         }
 
-        moreModesOverlay.setOnTouchListener { _, event ->
-            gestureDetector.onTouchEvent(event)
-            true
+        moreModesOverlay.onSwipeLeftToRight = {
+            viewModel.previousUiMode()
         }
+        moreModesOverlay.onSwipeRightToLeft = {
+            viewModel.nextUiMode()
+        }
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    capturePreviewLayout.isVisible -> {
+                        capturePreviewLayout.isVisible = false
+                    }
+
+                    secondaryTopBarLayout.isVisible -> {
+                        secondaryTopBarLayout.hideToTop()
+                    }
+
+                    arcZoomView.isVisible -> {
+                        hideArcZoomSlider()
+                    }
+
+                    activeProParam != null -> {
+                        activeProParam = null
+                        updateProPanel()
+                    }
+
+                    viewModel.isMoreGridVisible.value || viewModel.activeMoreSubMode.value != null -> {
+                        viewModel.exitMoreSubMode()
+                    }
+
+                    else -> {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                        isEnabled = true
+                    }
+                }
+            }
+        })
 
         // Bind viewfinder and preview blur view
         previewBlurView.previewView = viewFinder

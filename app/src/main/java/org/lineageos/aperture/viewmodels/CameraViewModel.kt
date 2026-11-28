@@ -1254,6 +1254,9 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     fun selectCamera(
         camera: Camera,
     ) = updateConfiguration<CameraConfiguration> { cameraConfiguration ->
+        if (_proControls.value.enabled && camera.cameraId != cameraConfiguration.camera.cameraId) {
+            _proControls.value = ProControlsState(enabled = true)
+        }
         createInitialCameraConfiguration(
             camera = camera,
             cameraMode = cameraConfiguration.cameraMode,
@@ -1498,6 +1501,10 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         preferencesRepository.lastCameraFacing.value = camera.cameraFacing
 
         emitEvent(Event.FlipCameraAnimation)
+
+        if (_proControls.value.enabled) {
+            _proControls.value = ProControlsState(enabled = true)
+        }
 
         createInitialCameraConfiguration(
             camera = camera,
