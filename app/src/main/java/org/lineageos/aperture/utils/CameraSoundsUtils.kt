@@ -24,6 +24,14 @@ class CameraSoundsUtils(private val preferencesRepository: PreferencesRepository
         }
     }
 
+    fun playBurstStart() {
+        playShutterClick()
+    }
+
+    fun playBurstStop() {
+        playShutterClick()
+    }
+
     fun playStartVideoRecording(): Boolean {
         if (preferencesRepository.shutterSound.value || mustPlaySounds) {
             mediaActionSound.play(MediaActionSound.START_VIDEO_RECORDING)

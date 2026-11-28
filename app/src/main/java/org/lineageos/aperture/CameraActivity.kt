@@ -37,6 +37,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.AccelerateInterpolator
 import android.view.animation.PathInterpolator
 import android.widget.Button
 import android.widget.GridLayout
@@ -152,6 +153,7 @@ import org.lineageos.aperture.ui.views.LensSelectorLayout
 import org.lineageos.aperture.ui.views.LevelerView
 import org.lineageos.aperture.ui.views.PreviewBlurView
 import org.lineageos.aperture.ui.views.ProScaleRulerView
+import org.lineageos.aperture.ui.views.ShutterButtonView
 import org.lineageos.aperture.ui.views.SwipeableLinearLayout
 import org.lineageos.aperture.ui.views.VerticalSlider
 import org.lineageos.aperture.utils.ExifUtils
@@ -176,7 +178,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val activeSubModeCloseButton by lazy { findViewById<ImageButton>(R.id.activeSubModeCloseButton) }
     private val activeSubModeLabel by lazy { findViewById<TextView>(R.id.activeSubModeLabel) }
     private val aspectRatioButton by lazy { findViewById<Button>(R.id.aspectRatioButton) }
+    private val bigCenterHudLayout by lazy { findViewById<LinearLayout>(R.id.bigCenterHudLayout) }
     private val bottomControlsContainer by lazy { findViewById<LinearLayout>(R.id.bottomControlsContainer) }
+    private val centerBigText by lazy { findViewById<TextView>(R.id.centerBigText) }
     private val highResolutionButton by lazy { findViewById<Button>(R.id.highResolutionButton) }
     private val cameraModeSelectorLayout by lazy { findViewById<CameraModeSelectorLayout>(R.id.cameraModeSelectorLayout) }
     private val capturePreviewLayout by lazy { findViewById<CapturePreviewLayout>(R.id.capturePreviewLayout) }
@@ -232,10 +236,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val previewBlurView by lazy { findViewById<PreviewBlurView>(R.id.previewBlurView) }
     private val previewBlurViewOut by lazy { findViewById<ImageView>(R.id.previewBlurViewOut) }
     private val quickOptionsButton by lazy { findViewById<ImageButton>(R.id.quickOptionsButton) }
+    private val rightBigText by lazy { findViewById<TextView>(R.id.rightBigText) }
     private val screenFlashView by lazy { findViewById<ScreenFlashView>(R.id.screenFlashView) }
     private val secondaryTopBarLayout by lazy { findViewById<HorizontalScrollView>(R.id.secondaryTopBarLayout) }
     private val settingsButton by lazy { findViewById<ImageButton>(R.id.settingsButton) }
-    private val shutterButton by lazy { findViewById<ImageButton>(R.id.shutterButton) }
+    private val shutterButton by lazy { findViewById<ShutterButtonView>(R.id.shutterButton) }
     private val timerButton by lazy { findViewById<Button>(R.id.timerButton) }
     private val topBarLayout by lazy { findViewById<LinearLayout>(R.id.topBarLayout) }
     private val videoFrameRateButton by lazy { findViewById<Button>(R.id.videoFrameRateButton) }
@@ -348,6 +353,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
     private var zoomGestureDetectorIsInProgress = false
     private var lastObservedZoomRatio: Float? = null
+    private var shutterLongPressTriggered = false
 
     private val handler = object : Handler(Looper.getMainLooper()) {
         override fun handleMessage(msg: Message) {
@@ -365,6 +371,17 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
                 MSG_HIDE_EXPOSURE_SLIDER -> {
                     exposureLevel.isVisible = false
+                }
+
+                MSG_SHUTTER_LONG_PRESS -> {
+                    if (viewModel.startBurstCapture()) {
+                        shutterLongPressTriggered = true
+                        shutterButton.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    }
+                }
+
+                MSG_HIDE_BIG_HUD -> {
+                    hideBigCenterHud()
                 }
             }
         }
@@ -772,6 +789,45 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             viewModel.onVideoRecordingStateButtonPress()
         }
 
+        shutterButton.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    shutterLongPressTriggered = false
+                    if (v.isEnabled) {
+                        shutterButton.animatePressDown()
+                        if (viewModel.canBurstCapture()) {
+                            handler.removeMessages(MSG_SHUTTER_LONG_PRESS)
+                            handler.sendEmptyMessageDelayed(
+                                MSG_SHUTTER_LONG_PRESS,
+                                SHUTTER_LONG_PRESS_MS,
+                            )
+                        }
+                    }
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    val inside = event.x >= 0f && event.x <= v.width &&
+                            event.y >= 0f && event.y <= v.height
+                    if (!inside && !shutterLongPressTriggered) {
+                        handler.removeMessages(MSG_SHUTTER_LONG_PRESS)
+                        shutterButton.animatePressRelease()
+                    }
+                }
+
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_CANCEL -> {
+                    handler.removeMessages(MSG_SHUTTER_LONG_PRESS)
+                    shutterButton.animatePressRelease()
+                    if (shutterLongPressTriggered) {
+                        shutterLongPressTriggered = false
+                        viewModel.stopBurstCapture()
+                        return@setOnTouchListener true
+                    }
+                }
+            }
+            false
+        }
+
         shutterButton.setOnClickListener {
             // Shutter animation
             when (viewModel.cameraMode.value) {
@@ -965,6 +1021,14 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
     }
 
+    override fun onPause() {
+        handler.removeMessages(MSG_SHUTTER_LONG_PRESS)
+        shutterLongPressTriggered = false
+        shutterButton.animatePressRelease()
+        viewModel.stopBurstCapture()
+        super.onPause()
+    }
+
     override fun onDestroy() {
         // Detach CameraController from ScreenFlashView
         screenFlashView.setController(null)
@@ -1007,12 +1071,21 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
                     is Event.PhotoCaptureStatus -> when (event) {
                         is Event.PhotoCaptureStatus.CaptureStarted -> {
-                            viewFinder.foreground = ColorDrawable(Color.BLACK)
-                            ValueAnimator.ofInt(0, 255, 0).apply {
-                                addUpdateListener { anim ->
-                                    viewFinder.foreground.alpha = anim.animatedValue as Int
-                                }
-                            }.start()
+                            if (!viewModel.isBurstCapturing.value) {
+                                viewFinder.foreground = ColorDrawable(Color.BLACK)
+                                ValueAnimator.ofInt(190, 0).apply {
+                                    duration = 60L
+                                    interpolator = AccelerateInterpolator()
+                                    addUpdateListener { anim ->
+                                        viewFinder.foreground?.alpha = anim.animatedValue as Int
+                                    }
+                                    addListener(object : AnimatorListenerAdapter() {
+                                        override fun onAnimationEnd(animation: Animator) {
+                                            viewFinder.foreground = null
+                                        }
+                                    })
+                                }.start()
+                            }
                         }
 
                         is Event.PhotoCaptureStatus.ImageSaved -> {
@@ -1354,6 +1427,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
                 // Rotate count down view
                 countDownView.setScreenRotation(screenRotation)
+                bigCenterHudLayout.smoothRotate(compensationValue)
             }
         }
 
@@ -1916,6 +1990,25 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 islandView.setItems(islandItems)
             }
         }
+
+        launch {
+            combine(
+                viewModel.isBurstCapturing,
+                viewModel.burstCount,
+            ) { bursting, count ->
+                bursting to count
+            }.collectLatest { (bursting, count) ->
+                if (bursting && count > 0) {
+                    showBigCenterHud(
+                        mainText = BURST_COUNT_FORMATTER.format(count),
+                        suffixText = null,
+                        autoHideMs = 0L,
+                    )
+                } else if (!bursting && bigCenterHudLayout.isVisible && rightBigText.isVisible.not()) {
+                    hideBigCenterHud()
+                }
+            }
+        }
     }
 
     private suspend fun queueSetupWithCameraPermissions() {
@@ -1993,7 +2086,68 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
     }
 
+    private fun showBigCenterHud(
+        mainText: String,
+        suffixText: String? = null,
+        autoHideMs: Long = 0L,
+    ) {
+        handler.removeMessages(MSG_HIDE_BIG_HUD)
+        centerBigText.text = mainText
+        if (suffixText != null) {
+            rightBigText.text = suffixText
+            rightBigText.isVisible = true
+        } else {
+            rightBigText.isVisible = false
+        }
+        bigCenterHudLayout.animate().cancel()
+        if (!bigCenterHudLayout.isVisible) {
+            bigCenterHudLayout.alpha = 0f
+            bigCenterHudLayout.isVisible = true
+            bigCenterHudLayout.animate()
+                .alpha(1f)
+                .setDuration(50L)
+                .start()
+        } else {
+            bigCenterHudLayout.alpha = 1f
+        }
+        if (autoHideMs > 0L) {
+            handler.sendEmptyMessageDelayed(MSG_HIDE_BIG_HUD, autoHideMs)
+        }
+    }
+
+    private fun hideBigCenterHud() {
+        handler.removeMessages(MSG_HIDE_BIG_HUD)
+        if (!bigCenterHudLayout.isVisible) {
+            return
+        }
+        bigCenterHudLayout.animate().cancel()
+        bigCenterHudLayout.animate()
+            .alpha(0f)
+            .setDuration(50L)
+            .withEndAction {
+                bigCenterHudLayout.isVisible = false
+                bigCenterHudLayout.alpha = 1f
+            }
+            .start()
+    }
+
     private fun startShutterAnimation(shutterAnimation: ShutterAnimation) {
+        when (shutterAnimation) {
+            ShutterAnimation.InitPhoto -> {
+                shutterButton.isPhotoShutterMode = true
+                return
+            }
+
+            ShutterAnimation.PhotoCapture -> {
+                shutterButton.isPhotoShutterMode = true
+                return
+            }
+
+            else -> {
+                shutterButton.isPhotoShutterMode = false
+            }
+        }
+
         // Get appropriate drawable
         val drawable = ContextCompat.getDrawable(
             this, shutterAnimation.resourceId
@@ -2004,8 +2158,16 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         // Start or reset animation
         when (shutterAnimation) {
-            ShutterAnimation.InitPhoto,
             ShutterAnimation.InitVideo -> drawable.reset()
+
+            ShutterAnimation.VideoToPhoto -> {
+                drawable.start()
+                shutterButton.postDelayed({
+                    if (viewModel.cameraMode.value.capturesPhotos) {
+                        shutterButton.isPhotoShutterMode = true
+                    }
+                }, 260L)
+            }
 
             else -> drawable.start()
         }
@@ -3108,6 +3270,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         private const val MSG_HIDE_FOCUS_RING = 1
         private const val MSG_HIDE_EXPOSURE_SLIDER = 2
         private const val MSG_ON_PINCH_TO_ZOOM = 3
+        private const val MSG_SHUTTER_LONG_PRESS = 4
+        private const val MSG_HIDE_BIG_HUD = 5
+
+        private const val SHUTTER_LONG_PRESS_MS = 800L
+        private val BURST_COUNT_FORMATTER = DecimalFormat("00")
 
         // We need to return something small enough so as not to overwhelm Binder. 1MB is the
         // per-process limit across all transactions. Camera2 sets a max pixel count of 51200.

@@ -414,6 +414,15 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
      */
     val cameraState = MutableStateFlow(CameraState.IDLE)
 
+    private val _burstCount = MutableStateFlow(0)
+    val burstCount = _burstCount.asStateFlow()
+
+    private val _isBurstCapturing = MutableStateFlow(false)
+    val isBurstCapturing = _isBurstCapturing.asStateFlow()
+
+    private var burstStopRequested = false
+    private var burstInFlight = false
+
     /**
      * Current screen rotation.
      */
@@ -1157,6 +1166,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     }
 
     override fun onCleared() {
+        stopBurstCapture()
         cameraController.unbind()
 
         cameraExecutor.shutdown()
@@ -1261,6 +1271,120 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
             camera = camera,
             cameraMode = cameraConfiguration.cameraMode,
         )
+    }
+
+    fun canBurstCapture(): Boolean {
+        if (cameraState.value != CameraState.IDLE || inSingleCaptureMode.value) {
+            return false
+        }
+        val config = _cameraConfiguration.value as? CameraConfiguration.Photo ?: return false
+        if (config.camera.cameraFacing != CameraFacing.BACK) {
+            return false
+        }
+        if (config.enableHighResolution || config.extensionMode == ExtensionMode.NIGHT ||
+            config.extensionMode == ExtensionMode.BOKEH
+        ) {
+            return false
+        }
+        if (_proControls.value.enabled || _isMoreGridVisible.value) {
+            return false
+        }
+        if (timerMode.value != TimerMode.OFF) {
+            return false
+        }
+        return true
+    }
+
+    fun startBurstCapture(): Boolean {
+        if (!canBurstCapture() || _isBurstCapturing.value) {
+            return false
+        }
+        _isBurstCapturing.value = true
+        _burstCount.value = 0
+        burstStopRequested = false
+        burstInFlight = false
+        cameraState.value = CameraState.TAKING_PHOTO
+        cameraSoundsUtils.playBurstStart()
+        takeNextBurstFrame()
+        return true
+    }
+
+    fun stopBurstCapture() {
+        if (!_isBurstCapturing.value) {
+            return
+        }
+        burstStopRequested = true
+        if (!burstInFlight) {
+            finishBurstCapture()
+        }
+    }
+
+    private fun takeNextBurstFrame() {
+        if (!_isBurstCapturing.value) {
+            return
+        }
+        if ((burstStopRequested && _burstCount.value >= MIN_BURST_COUNT) ||
+            _burstCount.value >= MAX_BURST_COUNT
+        ) {
+            finishBurstCapture()
+            return
+        }
+        burstInFlight = true
+        val timestamp = System.currentTimeMillis()
+        val outputOptions = StorageUtils.getPhotoMediaStoreOutputOptions(
+            applicationContext.contentResolver,
+            ImageCapture.Metadata().apply {
+                location = this@CameraViewModel.location.value
+            },
+            "image/jpeg",
+            timestamp,
+            null,
+        )
+        cameraController.takePicture(
+            outputOptions,
+            ContextCompat.getMainExecutor(applicationContext),
+            object : ImageCapture.OnImageSavedCallback {
+                override fun onCaptureStarted() {
+                    if (_isBurstCapturing.value) {
+                        _burstCount.value = _burstCount.value + 1
+                    }
+                }
+
+                override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                    burstInFlight = false
+                    output.savedUri?.let {
+                        mediaRepository.broadcastNewPicture(it)
+                    }
+                    emitEvent(Event.PhotoCaptureStatus.ImageSaved(output, null))
+
+                    if (!_isBurstCapturing.value ||
+                        (burstStopRequested && _burstCount.value >= MIN_BURST_COUNT) ||
+                        _burstCount.value >= MAX_BURST_COUNT
+                    ) {
+                        finishBurstCapture()
+                    } else {
+                        takeNextBurstFrame()
+                    }
+                }
+
+                override fun onError(exc: ImageCaptureException) {
+                    burstInFlight = false
+                    Log.e(LOG_TAG, "Burst frame failed", exc)
+                    finishBurstCapture()
+                }
+            }
+        )
+    }
+
+    private fun finishBurstCapture() {
+        if (!_isBurstCapturing.value) {
+            return
+        }
+        _isBurstCapturing.value = false
+        burstStopRequested = false
+        burstInFlight = false
+        cameraSoundsUtils.playBurstStop()
+        cameraState.value = CameraState.IDLE
     }
 
     fun takePhoto() {
@@ -2409,6 +2533,8 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         private val LOG_TAG = CameraViewModel::class.simpleName!!
 
         private const val SINGLE_CAPTURE_PHOTO_BUFFER_INITIAL_SIZE_BYTES = 8 * 1024 * 1024 // 8 MiB
+        private const val MIN_BURST_COUNT = 2
+        private const val MAX_BURST_COUNT = 100
 
         private val cameraFacingComparator = Comparator.comparingInt<CameraFacing> {
             when (it) {
