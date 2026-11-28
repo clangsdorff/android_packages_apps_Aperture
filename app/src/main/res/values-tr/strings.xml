@@ -191,6 +191,7 @@
     <string name="pro_awb">AWB</string>
     <string name="pro_auto">OTO</string>
     <string name="pro_reset">SIFIRLA</string>
+    <string name="pro_focus_macro">MAKRO</string>
     <string name="awb_incandescent">AMPUL</string>
     <string name="awb_fluorescent">FLORESAN</string>
     <string name="awb_daylight">GÜN</string>

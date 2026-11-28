@@ -77,6 +77,9 @@ class Camera private constructor(
     val exposureCompensationRange =
         cameraInfo.exposureState.exposureCompensationRange.toClosedRange<Int>()
 
+    val exposureCompensationStep =
+        cameraInfo.exposureState.exposureCompensationStep.toFloat().takeIf { it > 0f } ?: 1f
+
     val intrinsicZoomRatio = cameraInfo.intrinsicZoomRatio
 
     private val imageCaptureCapabilities = ImageCapture.getImageCaptureCapabilities(cameraInfo)

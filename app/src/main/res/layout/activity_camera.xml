@@ -362,6 +362,285 @@
         app:trackColorGradientEnd="#242424"
         app:trackColorGradientStart="#8d9299" />
 
+    <LinearLayout
+        android:id="@+id/proControlsLayout"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_pro_panel"
+        android:clickable="true"
+        android:focusable="true"
+        android:orientation="vertical"
+        android:paddingTop="6dp"
+        android:paddingBottom="4dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@+id/bottomControlsContainer"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <LinearLayout
+            android:id="@+id/proDrawerLayout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingBottom="4dp"
+            android:visibility="gone">
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="28dp"
+                android:paddingHorizontal="16dp">
+
+                <TextView
+                    android:id="@+id/proAutoButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="24dp"
+                    android:layout_gravity="start|center_vertical"
+                    android:background="@drawable/bg_pro_auto_chip"
+                    android:gravity="center"
+                    android:paddingHorizontal="10dp"
+                    android:text="@string/pro_auto"
+                    android:textColor="@android:color/white"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/proActiveValueText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:textColor="@color/yellow"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/proResetButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="24dp"
+                    android:layout_gravity="end|center_vertical"
+                    android:background="@drawable/bg_pro_auto_chip"
+                    android:gravity="center"
+                    android:paddingHorizontal="10dp"
+                    android:text="@string/pro_reset"
+                    android:textColor="@android:color/white"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
+
+            <org.lineageos.aperture.ui.views.ProScaleRulerView
+                android:id="@+id/proScaleRuler"
+                android:layout_width="match_parent"
+                android:layout_height="54dp" />
+
+            <LinearLayout
+                android:id="@+id/proWbBar"
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingHorizontal="8dp">
+
+            <LinearLayout
+                android:id="@+id/proIsoTab"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:paddingVertical="6dp">
+
+                <TextView
+                    android:id="@+id/proIsoTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/pro_iso"
+                    android:textColor="@android:color/white"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/proIsoValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:singleLine="true"
+                    android:text="@string/pro_auto"
+                    android:textColor="#CCFFFFFF"
+                    android:textSize="10sp" />
+
+                <View
+                    android:id="@+id/proIsoIndicator"
+                    android:layout_width="18dp"
+                    android:layout_height="2dp"
+                    android:layout_marginTop="3dp"
+                    android:background="@color/yellow"
+                    android:visibility="invisible" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/proShutterTab"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:paddingVertical="6dp">
+
+                <TextView
+                    android:id="@+id/proShutterTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/pro_shutter"
+                    android:textColor="@android:color/white"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/proShutterValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:singleLine="true"
+                    android:text="@string/pro_auto"
+                    android:textColor="#CCFFFFFF"
+                    android:textSize="10sp" />
+
+                <View
+                    android:id="@+id/proShutterIndicator"
+                    android:layout_width="18dp"
+                    android:layout_height="2dp"
+                    android:layout_marginTop="3dp"
+                    android:background="@color/yellow"
+                    android:visibility="invisible" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/proEvTab"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:paddingVertical="6dp">
+
+                <TextView
+                    android:id="@+id/proEvTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/pro_ev"
+                    android:textColor="@android:color/white"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/proEvValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:singleLine="true"
+                    android:text="0.0"
+                    android:textColor="#CCFFFFFF"
+                    android:textSize="10sp"
+                    tools:ignore="HardcodedText" />
+
+                <View
+                    android:id="@+id/proEvIndicator"
+                    android:layout_width="18dp"
+                    android:layout_height="2dp"
+                    android:layout_marginTop="3dp"
+                    android:background="@color/yellow"
+                    android:visibility="invisible" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/proAfTab"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:paddingVertical="6dp">
+
+                <TextView
+                    android:id="@+id/proAfTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/pro_af"
+                    android:textColor="@android:color/white"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/proAfValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:singleLine="true"
+                    android:text="@string/pro_auto"
+                    android:textColor="#CCFFFFFF"
+                    android:textSize="10sp" />
+
+                <View
+                    android:id="@+id/proAfIndicator"
+                    android:layout_width="18dp"
+                    android:layout_height="2dp"
+                    android:layout_marginTop="3dp"
+                    android:background="@color/yellow"
+                    android:visibility="invisible" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/proWbTab"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:paddingVertical="6dp">
+
+                <TextView
+                    android:id="@+id/proWbTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/pro_wb"
+                    android:textColor="@android:color/white"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/proWbValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:singleLine="true"
+                    android:text="@string/pro_auto"
+                    android:textColor="#CCFFFFFF"
+                    android:textSize="10sp" />
+
+                <View
+                    android:id="@+id/proWbIndicator"
+                    android:layout_width="18dp"
+                    android:layout_height="2dp"
+                    android:layout_marginTop="3dp"
+                    android:background="@color/yellow"
+                    android:visibility="invisible" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
     <org.lineageos.aperture.ui.views.ArcZoomView
         android:id="@+id/arcZoomView"
         android:layout_width="0dp"
@@ -370,75 +649,6 @@
         app:layout_constraintBottom_toTopOf="@+id/bottomControlsContainer"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
-
-    <LinearLayout
-        android:id="@+id/proControlsLayout"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:background="#B3000000"
-        android:clickable="true"
-        android:focusable="true"
-        android:orientation="vertical"
-        android:paddingHorizontal="12dp"
-        android:paddingVertical="8dp"
-        android:visibility="gone"
-        app:layout_constraintBottom_toTopOf="@+id/bottomControlsContainer"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/proIsoButton"
-                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
-                android:layout_width="0dp"
-                android:layout_weight="1"
-                android:text="@string/pro_iso" />
-
-            <Button
-                android:id="@+id/proShutterButton"
-                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
-                android:layout_width="0dp"
-                android:layout_weight="1"
-                android:text="@string/pro_shutter" />
-
-            <Button
-                android:id="@+id/proFocusButton"
-                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
-                android:layout_width="0dp"
-                android:layout_weight="1"
-                android:text="@string/pro_focus" />
-
-            <Button
-                android:id="@+id/proAwbButton"
-                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
-                android:layout_width="0dp"
-                android:layout_weight="1"
-                android:text="@string/pro_awb" />
-
-            <Button
-                android:id="@+id/proResetButton"
-                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
-                android:layout_width="0dp"
-                android:layout_weight="1"
-                android:text="@string/pro_reset" />
-        </LinearLayout>
-
-        <org.lineageos.aperture.ui.views.HorizontalSlider
-            android:id="@+id/proSlider"
-            android:layout_width="match_parent"
-            android:layout_height="32dp"
-            android:layout_marginTop="4dp"
-            android:visibility="gone"
-            app:thumbColor="@android:color/white"
-            app:thumbTextColor="@android:color/black"
-            app:thumbTextSize="10dp"
-            app:trackColor="#7FCCCCCC" />
-    </LinearLayout>
 
     <LinearLayout
         android:id="@+id/bottomControlsContainer"

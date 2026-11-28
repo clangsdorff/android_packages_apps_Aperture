@@ -1862,6 +1862,21 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         )
     }
 
+    fun setProAwbMode(awbMode: Int?) {
+        if (_proControls.value.enabled) {
+            val resolved = if (awbMode == CameraMetadata.CONTROL_AWB_MODE_AUTO) null else awbMode
+            _proControls.value = _proControls.value.copy(awbMode = resolved)
+        }
+    }
+
+    fun clearProManualExposure() {
+        if (_proControls.value.enabled &&
+            (_proControls.value.iso != null || _proControls.value.exposureTimeNs != null)
+        ) {
+            _proControls.value = _proControls.value.copy(iso = null, exposureTimeNs = null)
+        }
+    }
+
     fun setProFocusDistance(focusDistance: Float?) {
         if (_proControls.value.enabled) {
             _proControls.value = _proControls.value.copy(focusDistance = focusDistance)
@@ -1871,6 +1886,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     fun resetProControls() {
         if (_proControls.value.enabled) {
             _proControls.value = ProControlsState(enabled = true)
+            setExposureCompensationLevel(0.5f)
         }
     }
 

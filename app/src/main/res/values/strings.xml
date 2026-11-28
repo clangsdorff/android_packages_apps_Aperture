@@ -252,10 +252,14 @@
     <string name="pro_mode" translatable="false">PRO</string>
     <string name="pro_iso" translatable="false">ISO</string>
     <string name="pro_shutter" translatable="false">S</string>
+    <string name="pro_ev" translatable="false">EV</string>
+    <string name="pro_af" translatable="false">AF</string>
+    <string name="pro_wb" translatable="false">WB</string>
     <string name="pro_focus" translatable="false">MF</string>
     <string name="pro_awb" translatable="false">AWB</string>
     <string name="pro_auto">AUTO</string>
     <string name="pro_reset">RESET</string>
+    <string name="pro_focus_macro">MACRO</string>
     <string name="pro_iso_label" translatable="false">ISO\n%1$s</string>
     <string name="pro_shutter_label" translatable="false">S\n%1$s</string>
     <string name="pro_focus_label" translatable="false">MF\n%1$s</string>

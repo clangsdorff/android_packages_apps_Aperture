@@ -29,6 +29,7 @@ import android.util.Log
 import android.view.GestureDetector
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
@@ -106,10 +107,7 @@ import org.lineageos.aperture.ext.setShadingMode
 import org.lineageos.aperture.ext.setVideoStabilizationMode
 import org.lineageos.aperture.ext.slideFromTop
 import org.lineageos.aperture.ext.smoothRotate
-import kotlin.math.exp
-import kotlin.math.ln
 import kotlin.math.roundToInt
-import kotlin.math.roundToLong
 import org.lineageos.aperture.ext.transform
 import org.lineageos.aperture.ext.updateBarsVisibility
 import org.lineageos.aperture.models.AssistantIntent
@@ -142,11 +140,11 @@ import org.lineageos.aperture.ui.views.CameraModeSelectorLayout
 import org.lineageos.aperture.ui.views.CapturePreviewLayout
 import org.lineageos.aperture.ui.views.CountDownView
 import org.lineageos.aperture.ui.views.GridView
-import org.lineageos.aperture.ui.views.HorizontalSlider
 import org.lineageos.aperture.ui.views.IslandView
 import org.lineageos.aperture.ui.views.LensSelectorLayout
 import org.lineageos.aperture.ui.views.LevelerView
 import org.lineageos.aperture.ui.views.PreviewBlurView
+import org.lineageos.aperture.ui.views.ProScaleRulerView
 import org.lineageos.aperture.ui.views.VerticalSlider
 import org.lineageos.aperture.utils.ExifUtils
 import org.lineageos.aperture.utils.GoogleLensUtils
@@ -194,13 +192,33 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val moreModesGrid by lazy { findViewById<GridLayout>(R.id.moreModesGrid) }
     private val moreModesOverlay by lazy { findViewById<LinearLayout>(R.id.moreModesOverlay) }
     private val primaryBarLayout by lazy { findViewById<ConstraintLayout>(R.id.primaryBarLayout) }
-    private val proAwbButton by lazy { findViewById<Button>(R.id.proAwbButton) }
+    private val proActiveValueText by lazy { findViewById<TextView>(R.id.proActiveValueText) }
+    private val proAfIndicator by lazy { findViewById<View>(R.id.proAfIndicator) }
+    private val proAfTab by lazy { findViewById<LinearLayout>(R.id.proAfTab) }
+    private val proAfTitle by lazy { findViewById<TextView>(R.id.proAfTitle) }
+    private val proAfValue by lazy { findViewById<TextView>(R.id.proAfValue) }
+    private val proAutoButton by lazy { findViewById<TextView>(R.id.proAutoButton) }
     private val proControlsLayout by lazy { findViewById<LinearLayout>(R.id.proControlsLayout) }
-    private val proFocusButton by lazy { findViewById<Button>(R.id.proFocusButton) }
-    private val proIsoButton by lazy { findViewById<Button>(R.id.proIsoButton) }
-    private val proResetButton by lazy { findViewById<Button>(R.id.proResetButton) }
-    private val proShutterButton by lazy { findViewById<Button>(R.id.proShutterButton) }
-    private val proSlider by lazy { findViewById<HorizontalSlider>(R.id.proSlider) }
+    private val proDrawerLayout by lazy { findViewById<LinearLayout>(R.id.proDrawerLayout) }
+    private val proEvIndicator by lazy { findViewById<View>(R.id.proEvIndicator) }
+    private val proEvTab by lazy { findViewById<LinearLayout>(R.id.proEvTab) }
+    private val proEvTitle by lazy { findViewById<TextView>(R.id.proEvTitle) }
+    private val proEvValue by lazy { findViewById<TextView>(R.id.proEvValue) }
+    private val proIsoIndicator by lazy { findViewById<View>(R.id.proIsoIndicator) }
+    private val proIsoTab by lazy { findViewById<LinearLayout>(R.id.proIsoTab) }
+    private val proIsoTitle by lazy { findViewById<TextView>(R.id.proIsoTitle) }
+    private val proIsoValue by lazy { findViewById<TextView>(R.id.proIsoValue) }
+    private val proResetButton by lazy { findViewById<TextView>(R.id.proResetButton) }
+    private val proScaleRuler by lazy { findViewById<ProScaleRulerView>(R.id.proScaleRuler) }
+    private val proShutterIndicator by lazy { findViewById<View>(R.id.proShutterIndicator) }
+    private val proShutterTab by lazy { findViewById<LinearLayout>(R.id.proShutterTab) }
+    private val proShutterTitle by lazy { findViewById<TextView>(R.id.proShutterTitle) }
+    private val proShutterValue by lazy { findViewById<TextView>(R.id.proShutterValue) }
+    private val proWbBar by lazy { findViewById<LinearLayout>(R.id.proWbBar) }
+    private val proWbIndicator by lazy { findViewById<View>(R.id.proWbIndicator) }
+    private val proWbTab by lazy { findViewById<LinearLayout>(R.id.proWbTab) }
+    private val proWbTitle by lazy { findViewById<TextView>(R.id.proWbTitle) }
+    private val proWbValue by lazy { findViewById<TextView>(R.id.proWbValue) }
     private val micButton by lazy { findViewById<Button>(R.id.micButton) }
     private val previewBlurView by lazy { findViewById<PreviewBlurView>(R.id.previewBlurView) }
     private val quickOptionsButton by lazy { findViewById<ImageButton>(R.id.quickOptionsButton) }
@@ -224,9 +242,17 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     // System services
     private val keyguardManager by lazy { getSystemService(KeyguardManager::class.java) }
 
-    private enum class ProSliderParam { ISO, SHUTTER, FOCUS }
+    private enum class ProParam { ISO, SHUTTER, EV, AF, WB }
 
-    private var activeProSliderParam: ProSliderParam? = null
+    private var activeProParam: ProParam? = null
+    private var lastBuiltRulerParam: ProParam? = null
+    private var lastBuiltRulerCameraId: String? = null
+    private var currentEvRange: ClosedRange<Int> = 0..0
+    private var currentEvLevel: Float = 0.5f
+    private var proIsoStops: List<Int> = emptyList()
+    private var proShutterStopsNs: List<Long> = emptyList()
+    private var proFocusStops: List<Float> = emptyList()
+    private var proEvIndices: List<Int> = emptyList()
 
     /**
      * The currently shown URI.
@@ -500,68 +526,43 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         micButton.setOnClickListener { viewModel.toggleVideoMicrophoneEnabled() }
         settingsButton.setOnClickListener { openSettings() }
 
-        proIsoButton.setOnClickListener {
-            activeProSliderParam = if (activeProSliderParam == ProSliderParam.ISO) {
-                null
-            } else {
-                ProSliderParam.ISO
+        proIsoTab.setOnClickListener { toggleProParam(ProParam.ISO) }
+        proShutterTab.setOnClickListener { toggleProParam(ProParam.SHUTTER) }
+        proEvTab.setOnClickListener { toggleProParam(ProParam.EV) }
+        proAfTab.setOnClickListener { toggleProParam(ProParam.AF) }
+        proWbTab.setOnClickListener { toggleProParam(ProParam.WB) }
+        proAutoButton.setOnClickListener {
+            when (activeProParam) {
+                ProParam.ISO -> viewModel.setProIso(null)
+                ProParam.SHUTTER -> viewModel.setProExposureTime(null)
+                ProParam.EV -> viewModel.setExposureCompensationLevel(0.5f)
+                ProParam.AF -> viewModel.setProFocusDistance(null)
+                ProParam.WB -> viewModel.setProAwbMode(null)
+                null -> Unit
             }
-            updateProSlider()
+            updateProPanel()
         }
-        proShutterButton.setOnClickListener {
-            activeProSliderParam = if (activeProSliderParam == ProSliderParam.SHUTTER) {
-                null
-            } else {
-                ProSliderParam.SHUTTER
-            }
-            updateProSlider()
-        }
-        proFocusButton.setOnClickListener {
-            activeProSliderParam = if (activeProSliderParam == ProSliderParam.FOCUS) {
-                null
-            } else {
-                ProSliderParam.FOCUS
-            }
-            updateProSlider()
-        }
-        proAwbButton.setOnClickListener { viewModel.cycleProAwbMode() }
         proResetButton.setOnClickListener {
-            activeProSliderParam = null
+            activeProParam = null
             viewModel.resetProControls()
-            updateProSlider()
+            updateProPanel()
         }
-        proSlider.onProgressChangedByUser = { progress ->
-            val camera = viewModel.cameraConfiguration.replayCache.lastOrNull()?.camera
-            when (activeProSliderParam) {
-                ProSliderParam.ISO -> camera?.isoRange?.let { range ->
-                    if (progress <= 0.02f) {
-                        viewModel.setProIso(null)
-                    } else {
-                        val norm = ((progress - 0.02f) / 0.98f).coerceIn(0f, 1f)
-                        val iso = (range.start + (range.endInclusive - range.start) * norm).roundToInt()
-                        viewModel.setProIso(iso)
-                    }
+        proScaleRuler.onStepSelectedByUser = { index ->
+            when (activeProParam) {
+                ProParam.ISO -> proIsoStops.getOrNull(index)?.let { viewModel.setProIso(it) }
+                ProParam.SHUTTER -> proShutterStopsNs.getOrNull(index)?.let {
+                    viewModel.setProExposureTime(it)
                 }
-                ProSliderParam.SHUTTER -> camera?.exposureTimeRange?.let { range ->
-                    if (progress <= 0.02f) {
-                        viewModel.setProExposureTime(null)
-                    } else {
-                        val norm = ((progress - 0.02f) / 0.98f).coerceIn(0f, 1f)
-                        val minLog = ln(range.start.toDouble().coerceAtLeast(1.0))
-                        val maxLog = ln(range.endInclusive.toDouble().coerceAtLeast(range.start.toDouble() + 1.0))
-                        val ns = exp(minLog + (maxLog - minLog) * norm).roundToLong()
-                        viewModel.setProExposureTime(ns)
-                    }
+                ProParam.EV -> proEvIndices.getOrNull(index)?.let { evIndex ->
+                    viewModel.clearProManualExposure()
+                    val span = (currentEvRange.endInclusive - currentEvRange.start).coerceAtLeast(1)
+                    val level = ((evIndex - currentEvRange.start).toFloat() / span).coerceIn(0f, 1f)
+                    viewModel.setExposureCompensationLevel(level)
                 }
-                ProSliderParam.FOCUS -> camera?.takeIf { it.minimumFocusDistance > 0f }?.let { cam ->
-                    if (progress <= 0.02f) {
-                        viewModel.setProFocusDistance(null)
-                    } else {
-                        val norm = ((progress - 0.02f) / 0.98f).coerceIn(0f, 1f)
-                        viewModel.setProFocusDistance(cam.minimumFocusDistance * norm)
-                    }
+                ProParam.AF -> proFocusStops.getOrNull(index)?.let {
+                    viewModel.setProFocusDistance(it)
                 }
-                null -> {}
+                ProParam.WB, null -> Unit
             }
         }
 
@@ -597,6 +598,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
             secondaryTopBarLayout.hideToTop()
             hideArcZoomSlider()
+            if (activeProParam != null) {
+                activeProParam = null
+                updateProPanel()
+            }
         }
 
         // Observe preview stream state
@@ -937,6 +942,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 if (visible) {
                     secondaryTopBarLayout.isVisible = false
                     proControlsLayout.isVisible = false
+                    activeProParam = null
+                    proDrawerLayout.isVisible = false
                     hideArcZoomSlider()
                 }
                 updateLensSelectorVisibility()
@@ -1428,6 +1435,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         launch {
             viewModel.exposureCompensationRangeToLevel.collectLatest { (range, level) ->
+                currentEvRange = range
+                currentEvLevel = level
                 exposureLevel.steps = range.endInclusive - range.start
                 exposureLevel.progress = level
                 exposureLevel.textFormatter = {
@@ -1436,6 +1445,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                         true -> "0"
                         false -> EXPOSURE_LEVEL_FORMATTER.format(ev).toString()
                     }
+                }
+                if (viewModel.proControls.value.enabled) {
+                    updateProPanel()
                 }
             }
         }
@@ -1559,27 +1571,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 proControlsLayout.isVisible = visible
                 manualModeButton.isSelected = proControls.enabled
                 if (!visible) {
-                    activeProSliderParam = null
-                    proSlider.isVisible = false
+                    activeProParam = null
+                    proDrawerLayout.isVisible = false
                 } else {
-                    val auto = getString(R.string.pro_auto)
-                    proIsoButton.text = getString(
-                        R.string.pro_iso_label,
-                        proControls.iso?.toString() ?: auto,
-                    )
-                    proShutterButton.text = getString(
-                        R.string.pro_shutter_label,
-                        proControls.exposureTimeNs?.let { formatShutterSpeed(it) } ?: auto,
-                    )
-                    proFocusButton.text = getString(
-                        R.string.pro_focus_label,
-                        proControls.focusDistance?.let { "%.2f".format(it) } ?: auto,
-                    )
-                    proAwbButton.text = getString(
-                        R.string.pro_awb_label,
-                        formatAwbMode(proControls.awbMode),
-                    )
-                    updateProSlider()
+                    updateProPanel()
                 }
 
                 viewModel.cameraConfiguration.replayCache.lastOrNull()?.let { config ->
@@ -2040,6 +2035,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         // Reset exposure level
         viewModel.setExposureCompensationLevel(0.5f)
+        if (viewModel.proControls.value.enabled) {
+            updateProPanel()
+        }
     }
 
     @androidx.annotation.OptIn(androidx.camera.camera2.interop.ExperimentalCamera2Interop::class)
@@ -2116,6 +2114,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         if (viewModel.isMoreGridVisible.value || viewModel.isZoomLocked.value) {
             return
         }
+        if (activeProParam != null) {
+            activeProParam = null
+            updateProPanel()
+        }
         arcZoomView.isVisible = true
         if (autoHide) {
             scheduleHideArcZoomSlider()
@@ -2180,70 +2182,313 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
     }
 
-    private fun updateProSlider() {
-        val param = activeProSliderParam
+    private fun toggleProParam(param: ProParam) {
+        hideArcZoomSlider()
+        activeProParam = if (activeProParam == param) null else param
+        updateProPanel()
+    }
+
+    private fun updateProPanel() {
         val camera = viewModel.cameraConfiguration.replayCache.lastOrNull()?.camera
         val pro = viewModel.proControls.value
-        if (param == null || camera == null || !pro.enabled) {
-            proSlider.isVisible = false
+        if (camera == null || !pro.enabled) {
+            proDrawerLayout.isVisible = false
             return
         }
 
+        val accentColor = ContextCompat.getColor(this, R.color.yellow)
+        val white = Color.WHITE
+        val dimWhite = Color.argb(204, 255, 255, 255)
+        val auto = getString(R.string.pro_auto)
+        val manualAe = pro.iso != null || pro.exposureTimeNs != null
+
+        val evRange = camera.exposureCompensationRange
+        val evStep = camera.exposureCompensationStep
+        val evIndex = Int.mapToRange(evRange, currentEvLevel)
+        val evText = formatEvValue(evIndex * evStep)
+        val evModified = !manualAe && evIndex != 0
+
+        val isoText = pro.iso?.toString() ?: auto
+        val shutterText = pro.exposureTimeNs?.let { formatShutterSpeed(it) } ?: auto
+        val afText = pro.focusDistance?.let { formatFocusDistance(it, camera.minimumFocusDistance) } ?: auto
+        val wbText = formatAwbMode(pro.awbMode)
+
+        proIsoValue.text = isoText
+        proShutterValue.text = shutterText
+        proEvValue.text = evText
+        proAfValue.text = afText
+        proWbValue.text = wbText
+
+        proEvTab.alpha = if (manualAe) 0.45f else 1f
+        proIsoTab.isEnabled = camera.isoRange != null
+        proIsoTab.alpha = if (camera.isoRange != null) 1f else 0.4f
+        proShutterTab.isEnabled = camera.exposureTimeRange != null
+        proShutterTab.alpha = if (camera.exposureTimeRange != null) 1f else 0.4f
+        proAfTab.isEnabled = camera.minimumFocusDistance > 0f
+        proAfTab.alpha = if (camera.minimumFocusDistance > 0f) 1f else 0.4f
+        proEvTab.isEnabled = evRange.endInclusive > evRange.start
+
+        fun styleTab(
+            param: ProParam,
+            titleView: TextView,
+            valueView: TextView,
+            indicator: View,
+            modified: Boolean,
+        ) {
+            val selected = activeProParam == param
+            titleView.setTextColor(if (selected) accentColor else white)
+            valueView.setTextColor(if (selected || modified) accentColor else dimWhite)
+            indicator.isInvisible = !selected
+        }
+
+        styleTab(ProParam.ISO, proIsoTitle, proIsoValue, proIsoIndicator, pro.iso != null)
+        styleTab(ProParam.SHUTTER, proShutterTitle, proShutterValue, proShutterIndicator, pro.exposureTimeNs != null)
+        styleTab(ProParam.EV, proEvTitle, proEvValue, proEvIndicator, evModified)
+        styleTab(ProParam.AF, proAfTitle, proAfValue, proAfIndicator, pro.focusDistance != null)
+        styleTab(ProParam.WB, proWbTitle, proWbValue, proWbIndicator, pro.awbMode != null)
+
+        val param = activeProParam
+        if (param == null) {
+            proDrawerLayout.isVisible = false
+            return
+        }
+
+        val rebuildSteps = lastBuiltRulerParam != param || lastBuiltRulerCameraId != camera.cameraId
         when (param) {
-            ProSliderParam.ISO -> {
+            ProParam.ISO -> {
                 val range = camera.isoRange
                 if (range == null) {
-                    proSlider.isVisible = false
+                    proDrawerLayout.isVisible = false
                     return
                 }
-                proSlider.progress = pro.iso?.let { iso ->
-                    val norm = ((iso - range.start).toFloat() /
-                            (range.endInclusive - range.start).coerceAtLeast(1)).coerceIn(0f, 1f)
-                    0.02f + norm * 0.98f
-                } ?: 0f
-                proSlider.textFormatter = {
-                    viewModel.proControls.value.iso?.toString() ?: getString(R.string.pro_auto)
+                proScaleRuler.isVisible = true
+                proWbBar.isVisible = false
+                proAutoButton.isSelected = pro.iso == null
+                proActiveValueText.text = if (pro.iso != null) "ISO ${pro.iso}" else "ISO $auto"
+                if (rebuildSteps) {
+                    proIsoStops = buildIsoStops(range)
+                    val steps = proIsoStops.map { iso ->
+                        val major = if (iso in MAJOR_ISO_STOPS || iso == proIsoStops.first() || iso == proIsoStops.last()) {
+                            iso.toString()
+                        } else {
+                            null
+                        }
+                        ProScaleRulerView.Step(iso.toString(), major)
+                    }
+                    val idx = pro.iso?.let { target ->
+                        proIsoStops.indices.minByOrNull { abs(proIsoStops[it] - target) } ?: 0
+                    } ?: proIsoStops.indices.minByOrNull { abs(proIsoStops[it] - 100) } ?: 0
+                    proScaleRuler.setSteps(steps, idx)
+                } else if (pro.iso != null) {
+                    val idx = proIsoStops.indices.minByOrNull { abs(proIsoStops[it] - pro.iso) } ?: 0
+                    proScaleRuler.setSelectedIndex(idx)
                 }
             }
-            ProSliderParam.SHUTTER -> {
+
+            ProParam.SHUTTER -> {
                 val range = camera.exposureTimeRange
                 if (range == null) {
-                    proSlider.isVisible = false
+                    proDrawerLayout.isVisible = false
                     return
                 }
-                proSlider.progress = pro.exposureTimeNs?.let { ns ->
-                    val minLog = ln(range.start.toDouble().coerceAtLeast(1.0))
-                    val maxLog = ln(range.endInclusive.toDouble().coerceAtLeast(range.start.toDouble() + 1.0))
-                    val norm = ((ln(ns.toDouble().coerceAtLeast(1.0)) - minLog) /
-                            (maxLog - minLog)).toFloat().coerceIn(0f, 1f)
-                    0.02f + norm * 0.98f
-                } ?: 0f
-                proSlider.textFormatter = {
-                    viewModel.proControls.value.exposureTimeNs?.let { formatShutterSpeed(it) }
-                        ?: getString(R.string.pro_auto)
+                proScaleRuler.isVisible = true
+                proWbBar.isVisible = false
+                proAutoButton.isSelected = pro.exposureTimeNs == null
+                proActiveValueText.text = if (pro.exposureTimeNs != null) {
+                    "S $shutterText"
+                } else {
+                    "S $auto"
+                }
+                if (rebuildSteps) {
+                    proShutterStopsNs = buildShutterStops(range)
+                    val steps = proShutterStopsNs.map { ns ->
+                        val label = formatShutterSpeed(ns)
+                        val major = if (ns in MAJOR_SHUTTER_STOPS_NS ||
+                            ns == proShutterStopsNs.first() ||
+                            ns == proShutterStopsNs.last()
+                        ) {
+                            label
+                        } else {
+                            null
+                        }
+                        ProScaleRulerView.Step(label, major)
+                    }
+                    val targetNs = pro.exposureTimeNs ?: 16_666_667L
+                    val idx = proShutterStopsNs.indices.minByOrNull {
+                        abs(proShutterStopsNs[it] - targetNs)
+                    } ?: 0
+                    proScaleRuler.setSteps(steps, idx)
+                } else if (pro.exposureTimeNs != null) {
+                    val idx = proShutterStopsNs.indices.minByOrNull {
+                        abs(proShutterStopsNs[it] - pro.exposureTimeNs)
+                    } ?: 0
+                    proScaleRuler.setSelectedIndex(idx)
                 }
             }
-            ProSliderParam.FOCUS -> {
-                if (camera.minimumFocusDistance <= 0f) {
-                    proSlider.isVisible = false
+
+            ProParam.EV -> {
+                if (evRange.endInclusive <= evRange.start) {
+                    proDrawerLayout.isVisible = false
                     return
                 }
-                proSlider.progress = pro.focusDistance?.let { dist ->
-                    0.02f + (dist / camera.minimumFocusDistance).coerceIn(0f, 1f) * 0.98f
-                } ?: 0f
-                proSlider.textFormatter = {
-                    viewModel.proControls.value.focusDistance?.let { "%.2f".format(it) }
-                        ?: getString(R.string.pro_auto)
+                proScaleRuler.isVisible = true
+                proWbBar.isVisible = false
+                proAutoButton.isSelected = evIndex == 0
+                proActiveValueText.text = "EV $evText"
+                if (rebuildSteps) {
+                    proEvIndices = (evRange.start..evRange.endInclusive).toList()
+                    val steps = proEvIndices.map { i ->
+                        val ev = i * evStep
+                        val label = formatEvValue(ev)
+                        val isWholeStop = abs(ev - ev.roundToInt()) < 0.08f
+                        val major = if (isWholeStop || i == evRange.start || i == evRange.endInclusive) {
+                            if (i == 0) "0" else "%+.0f".format(ev)
+                        } else {
+                            null
+                        }
+                        ProScaleRulerView.Step(label, major)
+                    }
+                    val idx = proEvIndices.indexOf(evIndex).coerceAtLeast(0)
+                    proScaleRuler.setSteps(steps, idx)
+                } else {
+                    val idx = proEvIndices.indexOf(evIndex).coerceAtLeast(0)
+                    proScaleRuler.setSelectedIndex(idx)
                 }
+            }
+
+            ProParam.AF -> {
+                val minDist = camera.minimumFocusDistance
+                if (minDist <= 0f) {
+                    proDrawerLayout.isVisible = false
+                    return
+                }
+                proScaleRuler.isVisible = true
+                proWbBar.isVisible = false
+                proAutoButton.isSelected = pro.focusDistance == null
+                proActiveValueText.text = if (pro.focusDistance != null) {
+                    "MF $afText"
+                } else {
+                    "AF $auto"
+                }
+                if (rebuildSteps) {
+                    val count = 31
+                    proFocusStops = List(count) { i ->
+                        minDist * (i.toFloat() / (count - 1))
+                    }
+                    val steps = proFocusStops.mapIndexed { i, dist ->
+                        val label = formatFocusDistance(dist, minDist)
+                        val major = when (i) {
+                            0 -> "\u221E"
+                            10, 20 -> "%.1f".format(dist)
+                            count - 1 -> getString(R.string.pro_focus_macro)
+                            else -> null
+                        }
+                        ProScaleRulerView.Step(label, major)
+                    }
+                    val idx = pro.focusDistance?.let { target ->
+                        proFocusStops.indices.minByOrNull { abs(proFocusStops[it] - target) } ?: 0
+                    } ?: 0
+                    proScaleRuler.setSteps(steps, idx)
+                } else if (pro.focusDistance != null) {
+                    val idx = proFocusStops.indices.minByOrNull {
+                        abs(proFocusStops[it] - pro.focusDistance)
+                    } ?: 0
+                    proScaleRuler.setSelectedIndex(idx)
+                }
+            }
+
+            ProParam.WB -> {
+                proScaleRuler.isVisible = false
+                proWbBar.isVisible = true
+                proAutoButton.isSelected = pro.awbMode == null
+                proActiveValueText.text = "WB $wbText"
+                rebuildProWbBar(camera.supportedAwbModes, pro.awbMode)
             }
         }
-        proSlider.isVisible = true
+
+        lastBuiltRulerParam = param
+        lastBuiltRulerCameraId = camera.cameraId
+        proDrawerLayout.isVisible = true
+    }
+
+    private fun rebuildProWbBar(supportedModes: List<Int>, currentAwbMode: Int?) {
+        val accentColor = ContextCompat.getColor(this, R.color.yellow)
+        val presets = listOf(
+            Triple(null, R.drawable.ic_pro_wb_auto, R.string.pro_auto),
+            Triple(CameraMetadata.CONTROL_AWB_MODE_INCANDESCENT, R.drawable.ic_pro_wb_incandescent, R.string.awb_incandescent),
+            Triple(CameraMetadata.CONTROL_AWB_MODE_FLUORESCENT, R.drawable.ic_pro_wb_fluorescent, R.string.awb_fluorescent),
+            Triple(CameraMetadata.CONTROL_AWB_MODE_DAYLIGHT, R.drawable.ic_pro_wb_daylight, R.string.awb_daylight),
+            Triple(CameraMetadata.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT, R.drawable.ic_pro_wb_cloudy, R.string.awb_cloudy),
+        ).filter { (mode, _, _) ->
+            mode == null || mode in supportedModes
+        }
+
+        proWbBar.removeAllViews()
+        for ((mode, iconRes, labelRes) in presets) {
+            val itemView = layoutInflater.inflate(R.layout.pro_wb_item, proWbBar, false)
+            val icon = itemView.findViewById<ImageView>(R.id.proWbIcon)
+            val label = itemView.findViewById<TextView>(R.id.proWbLabel)
+            val selected = currentAwbMode == mode ||
+                    (mode == null && currentAwbMode == CameraMetadata.CONTROL_AWB_MODE_AUTO)
+            val tintColor = if (selected) accentColor else Color.WHITE
+
+            icon.setImageResource(iconRes)
+            icon.imageTintList = ColorStateList.valueOf(tintColor)
+            label.setText(labelRes)
+            label.setTextColor(tintColor)
+
+            itemView.setOnClickListener {
+                viewModel.setProAwbMode(mode)
+            }
+            proWbBar.addView(itemView)
+        }
+    }
+
+    private fun buildIsoStops(range: ClosedRange<Int>): List<Int> {
+        val stops = STANDARD_ISO_STOPS.filter { it in range }.toMutableList()
+        if (stops.isEmpty() || range.start < stops.first()) {
+            stops.add(0, range.start)
+        }
+        if (range.endInclusive > stops.last()) {
+            stops.add(range.endInclusive)
+        }
+        return stops.distinct().sorted()
+    }
+
+    private fun buildShutterStops(range: ClosedRange<Long>): List<Long> {
+        val stops = STANDARD_SHUTTER_STOPS_NS.filter { it in range }.toMutableList()
+        if (stops.isEmpty() || range.start < stops.first()) {
+            stops.add(0, range.start)
+        }
+        if (range.endInclusive > stops.last()) {
+            stops.add(range.endInclusive)
+        }
+        return stops.distinct().sorted()
+    }
+
+    private fun formatEvValue(ev: Float): String {
+        val rounded = (ev * 10f).roundToInt() / 10f
+        return when {
+            abs(rounded) < 0.05f -> "0.0"
+            rounded > 0f -> "+%.1f".format(rounded)
+            else -> "%.1f".format(rounded)
+        }
+    }
+
+    private fun formatFocusDistance(distance: Float, minDistance: Float): String = when {
+        distance <= 0.05f -> "\u221E"
+        minDistance > 0f && distance >= minDistance * 0.96f -> getString(R.string.pro_focus_macro)
+        else -> "%.2f".format(distance)
     }
 
     private fun formatShutterSpeed(ns: Long): String {
         val seconds = ns / 1_000_000_000.0
         return if (seconds >= 0.5) {
-            "%.1fs".format(seconds)
+            if (abs(seconds - seconds.roundToInt()) < 0.05) {
+                "${seconds.roundToInt()}s"
+            } else {
+                "%.1fs".format(seconds)
+            }
         } else {
             "1/${(1.0 / seconds).roundToInt().coerceAtLeast(1)}"
         }
@@ -2679,5 +2924,79 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         private const val SINGLE_CAPTURE_INLINE_MAX_SIDE_LEN_PIXELS = 256
 
         private val EXPOSURE_LEVEL_FORMATTER = DecimalFormat("+#;-#")
+
+        private val STANDARD_ISO_STOPS = listOf(
+            50, 64, 80, 100, 125, 160, 200, 250, 320, 400,
+            500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 12800,
+        )
+
+        private val MAJOR_ISO_STOPS = setOf(50, 100, 200, 400, 800, 1600, 3200, 6400, 12800)
+
+        private val STANDARD_SHUTTER_STOPS_NS = listOf(
+            250_000L,
+            312_500L,
+            400_000L,
+            500_000L,
+            625_000L,
+            800_000L,
+            1_000_000L,
+            1_250_000L,
+            1_562_500L,
+            2_000_000L,
+            2_500_000L,
+            3_125_000L,
+            4_000_000L,
+            5_000_000L,
+            6_250_000L,
+            8_000_000L,
+            10_000_000L,
+            12_500_000L,
+            16_666_667L,
+            20_000_000L,
+            25_000_000L,
+            33_333_333L,
+            40_000_000L,
+            50_000_000L,
+            66_666_667L,
+            76_923_077L,
+            100_000_000L,
+            125_000_000L,
+            166_666_667L,
+            200_000_000L,
+            250_000_000L,
+            333_333_333L,
+            400_000_000L,
+            500_000_000L,
+            600_000_000L,
+            800_000_000L,
+            1_000_000_000L,
+            1_300_000_000L,
+            1_600_000_000L,
+            2_000_000_000L,
+            2_500_000_000L,
+            3_200_000_000L,
+            4_000_000_000L,
+            5_000_000_000L,
+            6_000_000_000L,
+            8_000_000_000L,
+            10_000_000_000L,
+            15_000_000_000L,
+            20_000_000_000L,
+            30_000_000_000L,
+        )
+
+        private val MAJOR_SHUTTER_STOPS_NS = setOf(
+            250_000L,
+            1_000_000L,
+            4_000_000L,
+            16_666_667L,
+            66_666_667L,
+            250_000_000L,
+            1_000_000_000L,
+            4_000_000_000L,
+            8_000_000_000L,
+            15_000_000_000L,
+            30_000_000_000L,
+        )
     }
 }
