@@ -5,6 +5,10 @@
 
 package org.lineageos.aperture
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.AnimatorSet
+import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.app.KeyguardManager
 import android.content.ClipData
@@ -27,11 +31,13 @@ import android.os.Message
 import android.provider.MediaStore
 import android.util.Log
 import android.view.GestureDetector
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.PathInterpolator
 import android.widget.Button
 import android.widget.GridLayout
 import android.widget.HorizontalScrollView
@@ -222,7 +228,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val proWbTitle by lazy { findViewById<TextView>(R.id.proWbTitle) }
     private val proWbValue by lazy { findViewById<TextView>(R.id.proWbValue) }
     private val micButton by lazy { findViewById<Button>(R.id.micButton) }
+    private val previewBlurBackdrop by lazy { findViewById<View>(R.id.previewBlurBackdrop) }
     private val previewBlurView by lazy { findViewById<PreviewBlurView>(R.id.previewBlurView) }
+    private val previewBlurViewOut by lazy { findViewById<ImageView>(R.id.previewBlurViewOut) }
     private val quickOptionsButton by lazy { findViewById<ImageButton>(R.id.quickOptionsButton) }
     private val screenFlashView by lazy { findViewById<ScreenFlashView>(R.id.screenFlashView) }
     private val secondaryTopBarLayout by lazy { findViewById<HorizontalScrollView>(R.id.secondaryTopBarLayout) }
@@ -274,8 +282,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private var viewFinderTouchEvent: MotionEvent? = null
     private var viewFinderDownX = 0f
     private var viewFinderDownY = 0f
+    private var viewFinderDownTime = 0L
     private var viewFinderMultiTouch = false
     private var viewFinderSwipeConsumed = false
+    private var pendingCameraFlipTransition = false
+    private var flipButtonAnimator: Animator? = null
     private val gestureDetector by lazy {
         GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onSingleTapUp(e: MotionEvent): Boolean {
@@ -292,10 +303,13 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 ) {
                     return false
                 }
+                val elapsed = e2.eventTime - start.eventTime
                 val dx = e2.x - start.x
                 val dy = e2.y - start.y
-                val minFlingPx = 48f * resources.displayMetrics.density
-                if (abs(dx) > minFlingPx && abs(dx) > abs(dy) * 1.25f) {
+                val minFlingPx = 25f * resources.displayMetrics.density
+                if (elapsed < 500L && abs(dx) > minFlingPx &&
+                    abs(velocityX) >= abs(velocityY) && abs(dx) > abs(dy) * 1.15f
+                ) {
                     viewFinderSwipeConsumed = true
                     if (dx > 0f) {
                         viewModel.previousUiMode()
@@ -598,6 +612,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 MotionEvent.ACTION_DOWN -> {
                     viewFinderDownX = event.x
                     viewFinderDownY = event.y
+                    viewFinderDownTime = event.eventTime
                     viewFinderMultiTouch = false
                     viewFinderSwipeConsumed = false
                 }
@@ -620,8 +635,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     ) {
                         val dx = event.x - viewFinderDownX
                         val dy = event.y - viewFinderDownY
-                        val dragThresholdPx = 72f * resources.displayMetrics.density
-                        if (abs(dx) > dragThresholdPx && abs(dx) > abs(dy) * 1.35f) {
+                        val dragThresholdPx = 60f * resources.displayMetrics.density
+                        if (abs(dx) > dragThresholdPx && abs(dx) > abs(dy) * 1.25f) {
                             viewFinderSwipeConsumed = true
                             if (dx > 0f) {
                                 viewModel.previousUiMode()
@@ -671,7 +686,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     gridView.previewView = viewFinder
 
                     // Hide preview blur
-                    previewBlurView.isVisible = false
+                    previewBlurView.hideBlur()
 
                     // Issue capture if requested via assistant
                     if ((launchedViaVoiceIntent || assistantIntent?.cameraOpenOnly != null)
@@ -713,7 +728,45 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
 
         // Set primary bar button callbacks
-        flipCameraButton.setOnClickListener { viewModel.flipCamera() }
+        flipCameraButton.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    if (v.isEnabled) {
+                        v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        flipButtonAnimator?.cancel()
+                        flipButtonAnimator = AnimatorSet().apply {
+                            duration = 100L
+                            interpolator = SHARP_INTERPOLATOR
+                            playTogether(
+                                ObjectAnimator.ofFloat(v, View.SCALE_X, v.scaleX, 0.9f),
+                                ObjectAnimator.ofFloat(v, View.SCALE_Y, v.scaleY, 0.9f),
+                            )
+                            start()
+                        }
+                    }
+                }
+
+                MotionEvent.ACTION_CANCEL -> {
+                    flipButtonAnimator?.cancel()
+                    flipButtonAnimator = AnimatorSet().apply {
+                        duration = 100L
+                        interpolator = SHARP_INTERPOLATOR
+                        playTogether(
+                            ObjectAnimator.ofFloat(v, View.SCALE_X, v.scaleX, 1f),
+                            ObjectAnimator.ofFloat(v, View.SCALE_Y, v.scaleY, 1f),
+                        )
+                        start()
+                    }
+                }
+            }
+            false
+        }
+        flipCameraButton.setOnClickListener {
+            pendingCameraFlipTransition = true
+            if (!viewModel.flipCamera()) {
+                pendingCameraFlipTransition = false
+            }
+        }
 
         videoRecordingStateButton.setOnClickListener {
             viewModel.onVideoRecordingStateButtonPress()
@@ -854,6 +907,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         // Bind viewfinder and preview blur view
         previewBlurView.previewView = viewFinder
+        previewBlurView.backdropView = previewBlurBackdrop
+        previewBlurView.outBlurView = previewBlurViewOut
 
         // Observe QR dialog dismiss
         qrBottomSheetDialog.setOnDismissListener {
@@ -946,8 +1001,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                         forceTorchSnackbar.show()
                     }
 
-                    is Event.FlipCameraAnimation ->
-                        (flipCameraButton.drawable as AnimatedVectorDrawable).start()
+                    is Event.FlipCameraAnimation -> {
+                        playFlipCameraButtonAnimation()
+                    }
 
                     is Event.PhotoCaptureStatus -> when (event) {
                         is Event.PhotoCaptureStatus.CaptureStarted -> {
@@ -1899,6 +1955,44 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
     }
 
+    private fun playFlipCameraButtonAnimation() {
+        (flipCameraButton.drawable as? AnimatedVectorDrawable)?.start()
+        flipButtonAnimator?.cancel()
+        val scaleUp = AnimatorSet().apply {
+            duration = 200L
+            interpolator = STANDARD_INTERPOLATOR
+            playTogether(
+                ObjectAnimator.ofFloat(flipCameraButton, View.SCALE_X, flipCameraButton.scaleX, 1.35f),
+                ObjectAnimator.ofFloat(flipCameraButton, View.SCALE_Y, flipCameraButton.scaleY, 1.35f),
+            )
+        }
+        val scaleDown = AnimatorSet().apply {
+            duration = 200L
+            interpolator = STANDARD_INTERPOLATOR
+            playTogether(
+                ObjectAnimator.ofFloat(flipCameraButton, View.SCALE_X, 1.35f, 1f),
+                ObjectAnimator.ofFloat(flipCameraButton, View.SCALE_Y, 1.35f, 1f),
+            )
+        }
+        val scaleSequence = AnimatorSet().apply {
+            playSequentially(scaleUp, scaleDown)
+        }
+        val rotateY = ObjectAnimator.ofFloat(flipCameraButton, View.ROTATION_Y, 0f, 180f).apply {
+            duration = 400L
+        }
+        flipButtonAnimator = AnimatorSet().apply {
+            playTogether(scaleSequence, rotateY)
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    flipCameraButton.rotationY = 0f
+                    flipCameraButton.scaleX = 1f
+                    flipCameraButton.scaleY = 1f
+                }
+            })
+            start()
+        }
+    }
+
     private fun startShutterAnimation(shutterAnimation: ShutterAnimation) {
         // Get appropriate drawable
         val drawable = ContextCompat.getDrawable(
@@ -1942,8 +2036,15 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
 
         // Show blurred preview
-        previewBlurView.freeze()
-        previewBlurView.isVisible = true
+        val isFlip = pendingCameraFlipTransition
+        pendingCameraFlipTransition = false
+        if (isFlip) {
+            previewBlurView.startCameraFlipTransition()
+        } else if (viewFinder.previewStreamState.value == PreviewView.StreamState.STREAMING) {
+            previewBlurView.showBlurFade()
+        } else {
+            previewBlurView.freeze()
+        }
         lastObservedZoomRatio = null
         hideArcZoomSlider()
 
@@ -3015,6 +3116,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         // app expects a photo to be returned inline, rather than providing an output URI.)
         // https://developer.android.com/guide/components/activities/parcelables-and-bundles#sdbp
         private const val SINGLE_CAPTURE_INLINE_MAX_SIDE_LEN_PIXELS = 256
+
+        private val SHARP_INTERPOLATOR = PathInterpolator(0.33f, 0f, 0.67f, 1f)
+        private val STANDARD_INTERPOLATOR = PathInterpolator(0.4f, 0f, 0.2f, 1f)
 
         private val EXPOSURE_LEVEL_FORMATTER = DecimalFormat("+#;-#")
 

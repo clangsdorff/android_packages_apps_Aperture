@@ -14,7 +14,9 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
+        android:fadingEdgeLength="75dp"
         android:overScrollMode="never"
+        android:requiresFadingEdge="horizontal"
         android:scrollbars="none">
 
         <LinearLayout
@@ -27,10 +29,10 @@
 
     <View
         android:id="@+id/modeIndicatorDot"
-        android:layout_width="4dp"
-        android:layout_height="4dp"
+        android:layout_width="6dp"
+        android:layout_height="6dp"
         android:layout_gravity="bottom|center_horizontal"
-        android:layout_marginBottom="4dp"
+        android:layout_marginBottom="3dp"
         android:background="@drawable/bg_mode_indicator_dot" />
 
     <com.google.android.material.button.MaterialButton

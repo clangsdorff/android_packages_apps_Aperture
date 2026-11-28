@@ -5,13 +5,18 @@
 
 package org.lineageos.aperture.ui.views
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Typeface
 import android.util.AttributeSet
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
+import android.view.ViewConfiguration
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -25,6 +30,7 @@ import org.lineageos.aperture.models.CameraState
 import org.lineageos.aperture.models.CameraUiMode
 import org.lineageos.aperture.utils.TimeUtils
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @SuppressLint("ClickableViewAccessibility")
 class CameraModeSelectorLayout @JvmOverloads constructor(
@@ -36,6 +42,7 @@ class CameraModeSelectorLayout @JvmOverloads constructor(
     private val videoDurationButton by lazy { findViewById<MaterialButton>(R.id.videoDurationButton) }
 
     private val layoutInflater by lazy { context.getSystemService(LayoutInflater::class.java) }
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
 
     private val modeToView = mutableMapOf<CameraUiMode, TextView>()
 
@@ -43,23 +50,14 @@ class CameraModeSelectorLayout @JvmOverloads constructor(
     private var inSingleCaptureMode = false
     private var cameraState = CameraState.IDLE
     private var currentUiMode: CameraUiMode? = null
-    private var lastScrollX = -1
+    private var lastTickMode: CameraUiMode? = null
     private var userDragged = false
     private var downX = 0f
+    private var velocityTracker: VelocityTracker? = null
+    private var scrollAnimator: ValueAnimator? = null
 
     var onUiModeSelectedCallback: (uiMode: CameraUiMode) -> Unit = {}
-
-    private val snapCheckRunnable = object : Runnable {
-        override fun run() {
-            val currentX = modeScrollView.scrollX
-            if (currentX != lastScrollX) {
-                lastScrollX = currentX
-                modeScrollView.postDelayed(this, SNAP_POLL_MS)
-            } else {
-                snapToNearestMode()
-            }
-        }
-    }
+    var onModeTickCallback: () -> Unit = {}
 
     init {
         inflate(context, R.layout.camera_mode_selector_layout, this)
@@ -79,11 +77,26 @@ class CameraModeSelectorLayout @JvmOverloads constructor(
                 }
             )
             view.setOnClickListener {
-                modeScrollView.removeCallbacks(snapCheckRunnable)
+                scrollAnimator?.cancel()
+                if (uiMode != currentUiMode) {
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onModeTickCallback()
+                }
                 onUiModeSelectedCallback(uiMode)
             }
             modeToView[uiMode] = view
             cameraModeButtonsLinearLayout.addView(view)
+        }
+
+        modeScrollView.setOnScrollChangeListener { _, scrollX, _, _, _ ->
+            if (userDragged) {
+                val nearest = findNearestMode(scrollX + modeScrollView.width / 2)
+                if (nearest != null && nearest != lastTickMode) {
+                    lastTickMode = nearest
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onModeTickCallback()
+                }
+            }
         }
 
         modeScrollView.setOnTouchListener { _, event ->
@@ -92,22 +105,37 @@ class CameraModeSelectorLayout @JvmOverloads constructor(
             }
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    modeScrollView.removeCallbacks(snapCheckRunnable)
+                    scrollAnimator?.cancel()
+                    velocityTracker?.recycle()
+                    velocityTracker = VelocityTracker.obtain().apply { addMovement(event) }
                     downX = event.x
                     userDragged = false
+                    lastTickMode = currentUiMode
                 }
 
                 MotionEvent.ACTION_MOVE -> {
-                    if (abs(event.x - downX) > DRAG_SLOP_PX) {
+                    velocityTracker?.addMovement(event)
+                    if (abs(event.x - downX) > touchSlop) {
                         userDragged = true
                     }
                 }
 
                 MotionEvent.ACTION_UP,
                 MotionEvent.ACTION_CANCEL -> {
+                    var projectedScrollX = modeScrollView.scrollX
+                    velocityTracker?.let { vt ->
+                        vt.addMovement(event)
+                        vt.computeCurrentVelocity(1000)
+                        projectedScrollX =
+                            (modeScrollView.scrollX - vt.xVelocity / VELOCITY_NORMALIZE).roundToInt()
+                        vt.recycle()
+                    }
+                    velocityTracker = null
+
                     if (userDragged) {
-                        lastScrollX = modeScrollView.scrollX
-                        modeScrollView.postDelayed(snapCheckRunnable, SNAP_POLL_MS)
+                        userDragged = false
+                        snapToProjectedPosition(projectedScrollX)
+                        return@setOnTouchListener true
                     }
                 }
             }
@@ -115,37 +143,42 @@ class CameraModeSelectorLayout @JvmOverloads constructor(
         }
 
         modeScrollView.doOnLayout {
-            updateScrollPadding()
-            currentUiMode?.let { scrollToMode(it, animate = false) }
+            updatePaddingAndScroll(animate = false)
         }
+    }
+
+    override fun onDetachedFromWindow() {
+        scrollAnimator?.cancel()
+        velocityTracker?.recycle()
+        velocityTracker = null
+        super.onDetachedFromWindow()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w != oldw) {
             post {
-                updateScrollPadding()
-                currentUiMode?.let { scrollToMode(it, animate = false) }
+                updatePaddingAndScroll(animate = false)
             }
         }
     }
 
     fun setCurrentUiMode(uiMode: CameraUiMode, animate: Boolean = true) {
+        val changed = currentUiMode != null && currentUiMode != uiMode
         currentUiMode = uiMode
 
         modeToView.forEach { (mode, view) ->
             val selected = mode == uiMode
-            view.alpha = if (selected) 1.0f else 0.6f
+            view.alpha = if (selected) 1.0f else 0.7f
             view.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
-            view.textSize = if (selected) 14f else 13f
+        }
+
+        if (changed && animate) {
+            onModeTickCallback()
         }
 
         modeScrollView.doOnLayout {
-            updateScrollPadding()
-            cameraModeButtonsLinearLayout.doOnNextLayout {
-                scrollToMode(uiMode, animate)
-            }
-            scrollToMode(uiMode, animate)
+            updatePaddingAndScroll(animate)
         }
     }
 
@@ -154,8 +187,7 @@ class CameraModeSelectorLayout @JvmOverloads constructor(
         updateButtons()
 
         cameraModeButtonsLinearLayout.doOnNextLayout {
-            updateScrollPadding()
-            currentUiMode?.let { scrollToMode(it, animate = false) }
+            updatePaddingAndScroll(animate = false)
         }
     }
 
@@ -184,10 +216,20 @@ class CameraModeSelectorLayout @JvmOverloads constructor(
         }
     }
 
-    private fun updateScrollPadding() {
+    private fun updatePaddingAndScroll(animate: Boolean) {
+        if (updateScrollPadding()) {
+            cameraModeButtonsLinearLayout.doOnNextLayout {
+                currentUiMode?.let { scrollToMode(it, animate, SWITCH_ANIMATION_MS) }
+            }
+        } else {
+            currentUiMode?.let { scrollToMode(it, animate, SWITCH_ANIMATION_MS) }
+        }
+    }
+
+    private fun updateScrollPadding(): Boolean {
         val scrollWidth = modeScrollView.width
         if (scrollWidth <= 0) {
-            return
+            return false
         }
 
         val visibleViews = availableUiModes.mapNotNull { mode ->
@@ -203,24 +245,37 @@ class CameraModeSelectorLayout @JvmOverloads constructor(
             cameraModeButtonsLinearLayout.paddingRight != padEnd
         ) {
             cameraModeButtonsLinearLayout.setPadding(padStart, 0, padEnd, 0)
+            return true
         }
+        return false
     }
 
-    private fun scrollToMode(uiMode: CameraUiMode, animate: Boolean) {
+    private fun scrollToMode(
+        uiMode: CameraUiMode,
+        animate: Boolean,
+        durationMs: Long = SWITCH_ANIMATION_MS,
+    ) {
         val view = modeToView[uiMode] ?: return
         if (view.visibility != View.VISIBLE || modeScrollView.width <= 0) {
             return
         }
         val targetX = (view.left + view.width / 2 - modeScrollView.width / 2).coerceAtLeast(0)
-        if (animate) {
-            modeScrollView.smoothScrollTo(targetX, 0)
+        scrollAnimator?.cancel()
+        if (animate && modeScrollView.scrollX != targetX) {
+            scrollAnimator = ValueAnimator.ofInt(modeScrollView.scrollX, targetX).apply {
+                duration = durationMs
+                interpolator = SWITCH_INTERPOLATOR
+                addUpdateListener { anim ->
+                    modeScrollView.scrollTo(anim.animatedValue as Int, 0)
+                }
+                start()
+            }
         } else {
             modeScrollView.scrollTo(targetX, 0)
         }
     }
 
-    private fun snapToNearestMode() {
-        val centerX = modeScrollView.scrollX + modeScrollView.width / 2
+    private fun findNearestMode(centerX: Int): CameraUiMode? {
         var nearestMode: CameraUiMode? = null
         var minDistance = Int.MAX_VALUE
 
@@ -236,17 +291,22 @@ class CameraModeSelectorLayout @JvmOverloads constructor(
                 nearestMode = mode
             }
         }
+        return nearestMode
+    }
 
-        nearestMode?.let { mode ->
-            scrollToMode(mode, animate = true)
-            if (mode != currentUiMode) {
-                onUiModeSelectedCallback(mode)
-            }
+    private fun snapToProjectedPosition(projectedScrollX: Int) {
+        val centerX = projectedScrollX + modeScrollView.width / 2
+        val nearestMode = findNearestMode(centerX) ?: return
+        scrollToMode(nearestMode, animate = true, durationMs = ROLLBACK_ANIMATION_MS)
+        if (nearestMode != currentUiMode) {
+            onUiModeSelectedCallback(nearestMode)
         }
     }
 
     companion object {
-        private const val SNAP_POLL_MS = 60L
-        private const val DRAG_SLOP_PX = 12f
+        private const val SWITCH_ANIMATION_MS = 200L
+        private const val ROLLBACK_ANIMATION_MS = 100L
+        private const val VELOCITY_NORMALIZE = 40f
+        private val SWITCH_INTERPOLATOR = PathInterpolator(0.2f, 0f, 0.2f, 1f)
     }
 }

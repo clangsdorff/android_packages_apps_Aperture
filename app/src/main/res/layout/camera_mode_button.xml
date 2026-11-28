@@ -9,6 +9,11 @@
     android:background="?attr/selectableItemBackgroundBorderless"
     android:gravity="center"
     android:paddingHorizontal="14dp"
+    android:shadowColor="#99000000"
+    android:shadowDx="0"
+    android:shadowDy="1"
+    android:shadowRadius="2"
     android:singleLine="true"
+    android:textAllCaps="true"
     android:textColor="@android:color/white"
     android:textSize="14sp" />
