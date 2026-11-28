@@ -721,7 +721,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     ) { cameraMode, cameraState ->
         when (cameraState) {
             CameraState.IDLE -> true
-            CameraState.COUNTDOWN -> cameraMode == CameraMode.VIDEO
+            CameraState.COUNTDOWN -> true
             CameraState.TAKING_PHOTO -> false
             CameraState.PRE_RECORDING_VIDEO -> false
             CameraState.RECORDING_VIDEO -> true
@@ -1143,6 +1143,8 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
             launch {
                 // Track all user preferences that requires a rebind
                 combine<Any?, _>(
+                    preferencesRepository.photoAspectRatio,
+                    preferencesRepository.videoQuality,
                     preferencesRepository.photoCaptureMode,
                     preferencesRepository.enableZsl,
                     preferencesRepository.usePhotoJpegUltraHdr,
@@ -1158,10 +1160,11 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                     preferencesRepository.hotPixelMode,
                 ) { }.drop(1).collectLatest {
                     updateConfiguration<CameraConfiguration> { cameraConfiguration ->
-                        createInitialCameraConfiguration(
+                        val next = createInitialCameraConfiguration(
                             camera = cameraConfiguration.camera,
                             cameraMode = cameraConfiguration.cameraMode,
                         )
+                        if (next == cameraConfiguration) cameraConfiguration else next
                     }
                 }
             }

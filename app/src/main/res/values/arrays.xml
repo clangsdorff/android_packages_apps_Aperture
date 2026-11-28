@@ -187,4 +187,70 @@
         <item>on</item>
         <item>on_ffc_only</item>
     </string-array>
+
+    <string-array name="aspect_ratio_entries" translatable="false">
+        <item>@string/aspect_ratio_4_3</item>
+        <item>@string/aspect_ratio_16_9</item>
+    </string-array>
+
+    <string-array name="aspect_ratio_values" translatable="false">
+        <item>4_3</item>
+        <item>16_9</item>
+    </string-array>
+
+    <string-array name="video_quality_entries" translatable="false">
+        <item>@string/video_quality_sd</item>
+        <item>@string/video_quality_hd</item>
+        <item>@string/video_quality_fhd</item>
+        <item>@string/video_quality_qhd</item>
+        <item>@string/video_quality_uhd</item>
+    </string-array>
+
+    <string-array name="video_quality_values" translatable="false">
+        <item>sd</item>
+        <item>hd</item>
+        <item>fhd</item>
+        <item>qhd</item>
+        <item>uhd</item>
+    </string-array>
+
+    <string-array name="grid_mode_entries" translatable="false">
+        <item>@string/settings_off</item>
+        <item>@string/grid_entry_3x3</item>
+        <item>@string/grid_entry_goldenratio</item>
+        <item>@string/grid_entry_4x4</item>
+    </string-array>
+
+    <string-array name="grid_mode_values" translatable="false">
+        <item>off</item>
+        <item>on_3</item>
+        <item>on_goldenratio</item>
+        <item>on_4</item>
+    </string-array>
+
+    <string-array name="timer_mode_entries" translatable="false">
+        <item>@string/settings_off</item>
+        <item>@string/timer_entry_2s</item>
+        <item>@string/timer_entry_5s</item>
+        <item>@string/timer_entry_10s</item>
+    </string-array>
+
+    <string-array name="timer_mode_values" translatable="false">
+        <item>0</item>
+        <item>2</item>
+        <item>5</item>
+        <item>10</item>
+    </string-array>
+
+    <string-array name="volume_key_function_entries" translatable="false">
+        <item>@string/gesture_action_shutter</item>
+        <item>@string/gesture_action_zoom</item>
+        <item>@string/gesture_action_focus</item>
+    </string-array>
+
+    <string-array name="volume_key_function_values" translatable="false">
+        <item>shutter</item>
+        <item>zoom</item>
+        <item>focus</item>
+    </string-array>
 </resources>

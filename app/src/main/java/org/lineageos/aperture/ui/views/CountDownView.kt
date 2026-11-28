@@ -40,6 +40,8 @@ class CountDownView(context: Context, attrs: AttributeSet?) : FrameLayout(
     private lateinit var listener: () -> Unit
     private val previewArea = Rect()
 
+    var onTickCallback: (() -> Unit)? = null
+
     private val handler = object : Handler(Looper.getMainLooper()) {
         override fun handleMessage(msg: Message) {
             super.handleMessage(msg)
@@ -75,6 +77,7 @@ class CountDownView(context: Context, attrs: AttributeSet?) : FrameLayout(
             listener()
         } else {
             remainingSecondsView.text = seconds.toString()
+            onTickCallback?.invoke()
             // Fade-out animation.
             startFadeOutAnimation()
             // Schedule the next remainingSecondsChanged() call in 1 second

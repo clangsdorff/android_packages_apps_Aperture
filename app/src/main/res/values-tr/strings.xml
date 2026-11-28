@@ -20,7 +20,9 @@
     <string name="shutter_button_description">Deklanşör</string>
     <string name="video_recording_state_button_description">Video kaydını duraklat/devam ettir</string>
     <string name="timer_off">ZAMANLAYICI KAPALI</string>
+    <string name="timer_2">ZAMANLAYICI 2s</string>
     <string name="timer_3">ZAMANLAYICI 3s</string>
+    <string name="timer_5">ZAMANLAYICI 5s</string>
     <string name="timer_10">ZAMANLAYICI 10s</string>
     <string name="video_framerate_auto">Otomatik FPS</string>
     <string name="video_framerate_value"><xliff:g example="60" id="fps">%d</xliff:g> FPS</string>
@@ -72,17 +74,31 @@
     <string name="qr_wifi_content_description">Bu Wi-Fi ağını bilinen ağlara kaydet ve cihazı buna bağla</string>
     <string name="title_activity_settings">Ayarlar</string>
     <string name="general_header">Genel</string>
-    <string name="photos_header">Fotoğraflar</string>
-    <string name="video_header">Video</string>
+    <string name="photos_header">Fotoğraf ayarları</string>
+    <string name="video_header">Video ayarları</string>
     <string name="advanced_header">Gelişmiş</string>
+    <string name="settings_off">Kapalı</string>
+    <string name="aspect_ratio_title">Görüntü oranı</string>
+    <string name="video_resolution_title">Video çözünürlüğü</string>
+    <string name="assistive_grid_title">Kamera ızgarası</string>
+    <string name="grid_entry_3x3">Izgara</string>
+    <string name="grid_entry_goldenratio">Phi ızgarası</string>
+    <string name="grid_entry_4x4">4x4 ızgara</string>
+    <string name="timer_settings_title">Zamanlayıcı</string>
+    <string name="timer_entry_2s">2 saniye</string>
+    <string name="timer_entry_5s">5 saniye</string>
+    <string name="timer_entry_10s">10 saniye</string>
+    <string name="volume_key_function_title">Ses düğmesi işlevi</string>
+    <string name="restore_defaults_title">Varsayılanları geri yükle</string>
+    <string name="restore_defaults_confirm_message">Kamera ayarlarının varsayılan değerleri geri yüklenecektir.</string>
     <string name="bright_screen_title">Parlak ekran</string>
     <string name="bright_screen_summary" formatted="false">Parlaklığı %100\'e kilitler</string>
-    <string name="save_location_title">Konum verisini kaydet</string>
+    <string name="save_location_title">Konum etiketi</string>
     <string name="save_location_summary">Metadataya GPS konumunu dahil et</string>
     <string name="save_location_toast">Kullanıcı konum izinlerini vermedi.</string>
     <string name="shutter_sound_title">Deklanşör sesi</string>
     <string name="shutter_sound_summary">Çekim yaparken ses çal</string>
-    <string name="leveler_title">Eşitleyici</string>
+    <string name="leveler_title">Yatay seviye</string>
     <string name="leveler_summary">Cihaz yönünü gösteren gösterge</string>
     <string name="gestures_title">Hareketler</string>
     <string name="single_buttons_title">Tek tuşlar</string>
@@ -102,7 +118,7 @@
     <string name="photo_capture_mode_minimize_latency">Gecikmeyi düşür</string>
     <string name="enable_zsl_title">Kullanılabilir olduğunda ZSL\'yi etkinleştir</string>
     <string name="enable_zsl_summary">Kamera destekliyorsa sıfır deklanşör gecikmesi modunu kullan. Bu modda fotoğraf efektleri devre dışı bırakılır. Bu modun şimdilik deneysel olduğunu göz önünde bulundurun.</string>
-    <string name="photo_ffc_mirror_title">Ön kamerayı ters çevir</string>
+    <string name="photo_ffc_mirror_title">Ayna yansıması</string>
     <string name="photo_ffc_mirror_summary">Ön kamera fotoğraflarını önizlemede göründükleri gibi kaydedin</string>
     <string name="video_stabilization_title">Video sabitlemeyi etkinleştir</string>
     <string name="video_stabilization_summary">Mevcut olduğunda, kayıt esnasında sarsıntıları önlemek için video sabitleme kullan.</string>

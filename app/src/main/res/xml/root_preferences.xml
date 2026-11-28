@@ -7,46 +7,16 @@
 
     <PreferenceCategory
         app:iconSpaceReserved="false"
-        app:title="@string/general_header">
-
-        <SwitchPreference
-            app:defaultValue="false"
-            app:iconSpaceReserved="false"
-            app:key="bright_screen"
-            app:summary="@string/bright_screen_summary"
-            app:title="@string/bright_screen_title" />
-
-        <SwitchPreference
-            app:defaultValue="false"
-            app:iconSpaceReserved="false"
-            app:key="save_location"
-            app:summary="@string/save_location_summary"
-            app:title="@string/save_location_title" />
-
-        <SwitchPreference
-            app:defaultValue="true"
-            app:iconSpaceReserved="false"
-            app:key="shutter_sound"
-            app:summary="@string/shutter_sound_summary"
-            app:title="@string/shutter_sound_title" />
-
-        <SwitchPreference
-            app:defaultValue="false"
-            app:iconSpaceReserved="false"
-            app:key="leveler"
-            app:summary="@string/leveler_summary"
-            app:title="@string/leveler_title" />
-
-        <Preference
-            app:fragment="org.lineageos.aperture.SettingsActivity$GesturesSettingsFragment"
-            app:iconSpaceReserved="false"
-            app:title="@string/gestures_title" />
-
-    </PreferenceCategory>
-
-    <PreferenceCategory
-        app:iconSpaceReserved="false"
         app:title="@string/photos_header">
+
+        <ListPreference
+            app:defaultValue="4_3"
+            app:entries="@array/aspect_ratio_entries"
+            app:entryValues="@array/aspect_ratio_values"
+            app:iconSpaceReserved="false"
+            app:key="aspect_ratio"
+            app:title="@string/aspect_ratio_title"
+            app:useSimpleSummaryProvider="true" />
 
         <ListPreference
             app:defaultValue="minimize_latency"
@@ -86,18 +56,20 @@
             app:summary="@string/disable_jpeg_with_raw_summary"
             app:title="@string/disable_jpeg_with_raw_title" />
 
-        <SwitchPreference
-            app:defaultValue="true"
-            app:iconSpaceReserved="false"
-            app:key="photo_ffc_mirror"
-            app:summary="@string/photo_ffc_mirror_summary"
-            app:title="@string/photo_ffc_mirror_title" />
-
     </PreferenceCategory>
 
     <PreferenceCategory
         app:iconSpaceReserved="false"
         app:title="@string/video_header">
+
+        <ListPreference
+            app:defaultValue="fhd"
+            app:entries="@array/video_quality_entries"
+            app:entryValues="@array/video_quality_values"
+            app:iconSpaceReserved="false"
+            app:key="video_quality"
+            app:title="@string/video_resolution_title"
+            app:useSimpleSummaryProvider="true" />
 
         <SwitchPreference
             app:defaultValue="true"
@@ -119,12 +91,89 @@
 
     <PreferenceCategory
         app:iconSpaceReserved="false"
-        app:title="@string/advanced_header">
+        app:title="@string/general_header">
+
+        <ListPreference
+            app:defaultValue="off"
+            app:entries="@array/grid_mode_entries"
+            app:entryValues="@array/grid_mode_values"
+            app:iconSpaceReserved="false"
+            app:key="last_grid_mode"
+            app:title="@string/assistive_grid_title"
+            app:useSimpleSummaryProvider="true" />
+
+        <SwitchPreference
+            app:defaultValue="false"
+            app:iconSpaceReserved="false"
+            app:key="leveler"
+            app:summary="@string/leveler_summary"
+            app:title="@string/leveler_title" />
+
+        <ListPreference
+            app:defaultValue="0"
+            app:entries="@array/timer_mode_entries"
+            app:entryValues="@array/timer_mode_values"
+            app:iconSpaceReserved="false"
+            app:key="timer_mode"
+            app:title="@string/timer_settings_title"
+            app:useSimpleSummaryProvider="true" />
+
+        <SwitchPreference
+            app:defaultValue="true"
+            app:iconSpaceReserved="false"
+            app:key="photo_ffc_mirror"
+            app:summary="@string/photo_ffc_mirror_summary"
+            app:title="@string/photo_ffc_mirror_title" />
+
+        <SwitchPreference
+            app:defaultValue="false"
+            app:iconSpaceReserved="false"
+            app:key="save_location"
+            app:summary="@string/save_location_summary"
+            app:title="@string/save_location_title" />
+
+        <SwitchPreference
+            app:defaultValue="true"
+            app:iconSpaceReserved="false"
+            app:key="shutter_sound"
+            app:summary="@string/shutter_sound_summary"
+            app:title="@string/shutter_sound_title" />
+
+        <ListPreference
+            app:defaultValue="shutter"
+            app:entries="@array/volume_key_function_entries"
+            app:entryValues="@array/volume_key_function_values"
+            app:iconSpaceReserved="false"
+            app:key="volume_buttons_action"
+            app:title="@string/volume_key_function_title"
+            app:useSimpleSummaryProvider="true" />
+
+        <SwitchPreference
+            app:defaultValue="false"
+            app:iconSpaceReserved="false"
+            app:key="bright_screen"
+            app:summary="@string/bright_screen_summary"
+            app:title="@string/bright_screen_title" />
+
+        <Preference
+            app:fragment="org.lineageos.aperture.SettingsActivity$GesturesSettingsFragment"
+            app:iconSpaceReserved="false"
+            app:title="@string/gestures_title" />
 
         <Preference
             app:fragment="org.lineageos.aperture.SettingsActivity$ProcessingSettingsFragment"
             app:iconSpaceReserved="false"
             app:title="@string/processing_title" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:iconSpaceReserved="false">
+
+        <Preference
+            app:iconSpaceReserved="false"
+            app:key="restore_defaults"
+            app:title="@string/restore_defaults_title" />
 
     </PreferenceCategory>
 

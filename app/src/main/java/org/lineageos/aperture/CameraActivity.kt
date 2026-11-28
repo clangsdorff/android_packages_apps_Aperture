@@ -719,6 +719,13 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             return@setOnTouchListener viewFinderSwipeConsumed || viewFinderLongPressConsumed
         }
         viewFinder.setOnClickListener {
+            if (countDownView.cancelCountDown()) {
+                viewModel.cameraState.value = CameraState.IDLE
+                if (viewModel.cameraMode.value == CameraMode.VIDEO) {
+                    startShutterAnimation(ShutterAnimation.VideoEnd)
+                }
+                return@setOnClickListener
+            }
             if (viewModel.aeAfLocked.value) {
                 viewModel.setAeAfLocked(false)
             }
@@ -732,6 +739,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 activeProParam = null
                 updateProPanel()
             }
+        }
+
+        countDownView.onTickCallback = {
+            viewModel.cameraSoundsUtils.playTimerTick()
         }
 
         focusOverlayView.onEvProgressChanged = { progress ->
@@ -883,8 +894,13 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         shutterButton.setOnClickListener {
             // Shutter animation
             when (viewModel.cameraMode.value) {
-                CameraMode.PHOTO, CameraMode.MACRO ->
+                CameraMode.PHOTO, CameraMode.MACRO -> {
+                    if (countDownView.cancelCountDown()) {
+                        viewModel.cameraState.value = CameraState.IDLE
+                        return@setOnClickListener
+                    }
                     startShutterAnimation(ShutterAnimation.PhotoCapture)
+                }
 
                 CameraMode.VIDEO -> {
                     if (countDownView.cancelCountDown()) {
@@ -992,6 +1008,13 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
+                    countDownView.cancelCountDown() -> {
+                        viewModel.cameraState.value = CameraState.IDLE
+                        if (viewModel.cameraMode.value == CameraMode.VIDEO) {
+                            startShutterAnimation(ShutterAnimation.VideoEnd)
+                        }
+                    }
+
                     capturePreviewLayout.isVisible -> {
                         capturePreviewLayout.isVisible = false
                     }
@@ -1578,7 +1601,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     0,
                     when (timerMode) {
                         TimerMode.OFF -> R.drawable.ic_timer_off
-                        TimerMode.ON_3S -> R.drawable.ic_timer_3_alt_1
+                        TimerMode.ON_2S, TimerMode.ON_5S -> R.drawable.ic_timer_on
                         TimerMode.ON_10S -> R.drawable.ic_timer_10_alt_1
                     },
                     0,
@@ -1587,7 +1610,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 timerButton.setText(
                     when (timerMode) {
                         TimerMode.OFF -> R.string.timer_off
-                        TimerMode.ON_3S -> R.string.timer_3
+                        TimerMode.ON_2S -> R.string.timer_2
+                        TimerMode.ON_5S -> R.string.timer_5
                         TimerMode.ON_10S -> R.string.timer_10
                     }
                 )
@@ -1595,8 +1619,13 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
 
         launch {
-            viewModel.levelerEnabled.collectLatest { levelerEnabled ->
-                levelerView.isVisible = levelerEnabled
+            combine(
+                viewModel.levelerEnabled,
+                viewModel.cameraState,
+            ) { levelerEnabled, cameraState ->
+                levelerEnabled && cameraState != CameraState.COUNTDOWN
+            }.collectLatest { visible ->
+                levelerView.isVisible = visible
             }
         }
 
