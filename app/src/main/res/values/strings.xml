@@ -15,8 +15,11 @@
     <string name="flip_camera_button_description">Flip camera</string>
     <string name="gallery_button_description">Gallery</string>
     <string name="google_lens_button_description">Open Google Lens</string>
+    <string name="hdr_button_description">HDR</string>
     <string name="image_view_description">Image preview</string>
     <string name="pro_button_description">Pro settings</string>
+    <string name="quick_options_button_description">Quick options</string>
+    <string name="settings_button_description">Settings</string>
     <string name="shutter_button_description">Shutter</string>
     <string name="video_recording_state_button_description">Pause/resume video recording</string>
 

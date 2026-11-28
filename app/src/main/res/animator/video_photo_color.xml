@@ -8,5 +8,5 @@
         android:duration="300"
         android:propertyName="fillColor"
         android:valueFrom="@android:color/white"
-        android:valueTo="?attr/colorSecondaryContainer" />
+        android:valueTo="@android:color/white" />
 </set>

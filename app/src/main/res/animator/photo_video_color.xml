@@ -7,6 +7,6 @@
     <objectAnimator
         android:duration="300"
         android:propertyName="fillColor"
-        android:valueFrom="?attr/colorSecondaryContainer"
+        android:valueFrom="@android:color/white"
         android:valueTo="@android:color/white" />
 </set>

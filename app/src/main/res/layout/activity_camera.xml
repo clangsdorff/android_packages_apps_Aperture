@@ -18,7 +18,7 @@
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:soundEffectsEnabled="false"
-        app:layout_constraintBottom_toTopOf="@+id/secondaryBottomBarLayout"
+        app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
@@ -65,18 +65,6 @@
         app:layout_constraintStart_toStartOf="@+id/viewFinder"
         app:layout_constraintTop_toTopOf="@+id/viewFinder" />
 
-    <org.lineageos.aperture.ui.views.IslandView
-        android:id="@+id/islandView"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
-        android:layout_marginTop="12dp"
-        android:layout_marginEnd="12dp"
-        android:layout_marginBottom="12dp"
-        android:visibility="gone"
-        app:layout_constraintStart_toStartOf="@+id/viewFinder"
-        app:layout_constraintTop_toTopOf="@+id/viewFinder" />
-
     <org.lineageos.aperture.ui.views.CountDownView
         android:id="@+id/countDownView"
         android:layout_width="0dp"
@@ -87,28 +75,214 @@
         app:layout_constraintStart_toStartOf="@+id/viewFinder"
         app:layout_constraintTop_toTopOf="@+id/viewFinder" />
 
-    <org.lineageos.aperture.ui.views.HorizontalSlider
-        android:id="@+id/zoomLevel"
-        android:layout_width="250dp"
-        android:layout_height="32dp"
-        android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="@+id/viewFinder"
+    <LinearLayout
+        android:id="@+id/topBarLayout"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_top_bar_gradient"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="8dp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:thumbColor="@android:color/white"
-        app:thumbTextColor="@android:color/black"
-        app:thumbTextSize="10dp"
-        app:trackColor="#7FCCCCCC" />
+        app:layout_constraintTop_toTopOf="parent">
+
+        <ImageButton
+            android:id="@+id/flashButton"
+            style="@style/Theme.Aperture.Camera.TopBarButton"
+            android:contentDescription="@string/flash_button_description"
+            app:srcCompat="@drawable/ic_flash_off" />
+
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <ImageButton
+            android:id="@+id/hdrButton"
+            style="@style/Theme.Aperture.Camera.TopBarButton"
+            android:contentDescription="@string/hdr_button_description"
+            android:visibility="gone"
+            app:srcCompat="@drawable/ic_hdr_off" />
+
+        <LinearLayout
+            android:id="@+id/videoQuickControlsLayout"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/videoQualityQuickButton"
+                android:layout_width="wrap_content"
+                android:layout_height="28dp"
+                android:background="@drawable/bg_top_pill"
+                android:gravity="center"
+                android:paddingHorizontal="10dp"
+                android:text="@string/video_quality_fhd"
+                android:textColor="@android:color/white"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/videoFrameRateQuickButton"
+                android:layout_width="wrap_content"
+                android:layout_height="28dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_top_pill"
+                android:gravity="center"
+                android:paddingHorizontal="10dp"
+                android:text="@string/video_framerate_auto"
+                android:textColor="@android:color/white"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <ImageButton
+            android:id="@+id/quickOptionsButton"
+            style="@style/Theme.Aperture.Camera.TopBarButton"
+            android:contentDescription="@string/quick_options_button_description"
+            app:srcCompat="@drawable/ic_quick_options" />
+
+        <ImageButton
+            android:id="@+id/googleLensButton"
+            style="@style/Theme.Aperture.Camera.TopBarButton"
+            android:contentDescription="@string/google_lens_button_description"
+            android:visibility="gone"
+            app:srcCompat="@drawable/ic_google_lens" />
+
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <ImageButton
+            android:id="@+id/settingsButton"
+            style="@style/Theme.Aperture.Camera.TopBarButton"
+            android:contentDescription="@string/settings_button_description"
+            app:srcCompat="@drawable/ic_settings" />
+    </LinearLayout>
+
+    <HorizontalScrollView
+        android:id="@+id/secondaryTopBarLayout"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="#CC000000"
+        android:clickable="true"
+        android:fillViewport="true"
+        android:focusable="true"
+        android:scrollbars="none"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/topBarLayout">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="top|center"
+            android:paddingVertical="8dp">
+
+            <Space
+                android:layout_width="16dp"
+                android:layout_height="match_parent" />
+
+            <Button
+                android:id="@+id/aspectRatioButton"
+                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
+                android:drawableTop="@drawable/ic_aspect_ratio"
+                android:text="@string/aspect_ratio_4_3" />
+
+            <Button
+                android:id="@+id/highResolutionButton"
+                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
+                android:drawableTop="@drawable/ic_high_res"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/effectButton"
+                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
+                android:drawableTop="@drawable/ic_blur_off"
+                android:text="@string/effect_none" />
+
+            <Button
+                android:id="@+id/manualModeButton"
+                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
+                android:drawableTop="@drawable/ic_pro_button"
+                android:text="@string/pro_mode"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/videoQualityButton"
+                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
+                android:drawableTop="@drawable/ic_hd"
+                android:text="@string/video_quality_fhd" />
+
+            <Button
+                android:id="@+id/videoFrameRateButton"
+                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
+                android:drawableTop="@drawable/ic_video_frame_rate"
+                android:text="@string/video_framerate_auto" />
+
+            <Button
+                android:id="@+id/videoDynamicRangeButton"
+                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
+                android:drawableTop="@drawable/ic_hdr_off"
+                android:text="@string/video_dynamic_range_sdr" />
+
+            <Button
+                android:id="@+id/micButton"
+                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
+                android:drawableTop="@drawable/ic_mic_off"
+                android:text="@string/mic_off" />
+
+            <Button
+                android:id="@+id/timerButton"
+                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
+                android:drawableTop="@drawable/ic_timer_off"
+                android:text="@string/timer_off" />
+
+            <Button
+                android:id="@+id/gridButton"
+                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
+                android:drawableTop="@drawable/ic_grid_3x3_off"
+                android:text="@string/grid_off" />
+
+            <Space
+                android:layout_width="16dp"
+                android:layout_height="match_parent" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
+    <org.lineageos.aperture.ui.views.IslandView
+        android:id="@+id/islandView"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="12dp"
+        android:visibility="gone"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/topBarLayout" />
 
     <org.lineageos.aperture.ui.views.VerticalSlider
         android:id="@+id/exposureLevel"
         android:layout_width="32dp"
-        android:layout_height="250dp"
-        android:layout_marginEnd="8dp"
+        android:layout_height="220dp"
+        android:layout_marginEnd="12dp"
         android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="@+id/viewFinder"
+        app:layout_constraintBottom_toTopOf="@+id/bottomControlsContainer"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toTopOf="@+id/viewFinder"
+        app:layout_constraintTop_toBottomOf="@+id/topBarLayout"
         app:thumbColor="@android:color/white"
         app:thumbTextColor="@android:color/black"
         app:thumbTextSize="10dp"
@@ -118,16 +292,32 @@
         app:trackColorGradientEnd="#242424"
         app:trackColorGradientStart="#8d9299" />
 
+    <org.lineageos.aperture.ui.views.HorizontalSlider
+        android:id="@+id/zoomLevel"
+        android:layout_width="250dp"
+        android:layout_height="32dp"
+        android:layout_marginBottom="8dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@+id/bottomControlsContainer"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:thumbColor="@android:color/white"
+        app:thumbTextColor="@android:color/black"
+        app:thumbTextSize="10dp"
+        app:trackColor="#7FCCCCCC" />
+
     <LinearLayout
         android:id="@+id/proControlsLayout"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:background="#99000000"
+        android:background="#B3000000"
+        android:clickable="true"
+        android:focusable="true"
         android:orientation="vertical"
         android:paddingHorizontal="12dp"
         android:paddingVertical="8dp"
         android:visibility="gone"
-        app:layout_constraintBottom_toTopOf="@+id/secondaryTopBarLayout"
+        app:layout_constraintBottom_toTopOf="@+id/bottomControlsContainer"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent">
 
@@ -185,261 +375,123 @@
             app:trackColor="#7FCCCCCC" />
     </LinearLayout>
 
-    <HorizontalScrollView
-        android:id="@+id/secondaryTopBarLayout"
+    <LinearLayout
+        android:id="@+id/bottomControlsContainer"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:background="#99000000"
-        android:fillViewport="true"
-        android:scrollbars="none"
-        android:visibility="gone"
-        app:layout_constraintBottom_toTopOf="@+id/secondaryBottomBarLayout"
+        android:background="@drawable/bg_bottom_bar_gradient"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingTop="8dp"
+        app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent">
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:gravity="top|center"
-            android:paddingVertical="8dp">
-
-            <!-- Cannot mess with fixed padding from here because of insets -->
-            <Space
-                android:layout_width="16dp"
-                android:layout_height="match_parent" />
-
-            <!-- Photo mode specific settings -->
-            <Button
-                android:id="@+id/aspectRatioButton"
-                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
-                android:drawableTop="@drawable/ic_aspect_ratio"
-                android:text="@string/aspect_ratio_4_3" />
-
-            <Button
-                android:id="@+id/highResolutionButton"
-                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
-                android:drawableTop="@drawable/ic_high_res"
-                android:visibility="gone" />
-
-            <Button
-                android:id="@+id/effectButton"
-                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
-                android:drawableTop="@drawable/ic_blur_off"
-                android:text="@string/effect_none" />
-
-            <Button
-                android:id="@+id/manualModeButton"
-                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
-                android:drawableTop="@drawable/ic_pro_button"
-                android:text="@string/pro_mode"
-                android:visibility="gone" />
-
-            <!-- Video mode specific settings -->
-            <Button
-                android:id="@+id/videoQualityButton"
-                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
-                android:drawableTop="@drawable/ic_hd"
-                android:text="@string/video_quality_fhd" />
-
-            <Button
-                android:id="@+id/videoFrameRateButton"
-                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
-                android:drawableTop="@drawable/ic_video_frame_rate"
-                android:text="@string/video_framerate_auto" />
-
-            <Button
-                android:id="@+id/videoDynamicRangeButton"
-                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
-                android:drawableTop="@drawable/ic_hdr_off"
-                android:text="@string/video_dynamic_range_sdr" />
-
-            <Button
-                android:id="@+id/micButton"
-                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
-                android:drawableTop="@drawable/ic_mic_off"
-                android:text="@string/mic_off" />
-
-            <!-- Common settings -->
-            <Button
-                android:id="@+id/timerButton"
-                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
-                android:drawableTop="@drawable/ic_timer_off"
-                android:text="@string/timer_off" />
-
-            <Button
-                android:id="@+id/gridButton"
-                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
-                android:drawableTop="@drawable/ic_grid_3x3_off"
-                android:text="@string/grid_off" />
-
-            <Button
-                android:id="@+id/settingsButton"
-                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
-                android:drawableTop="@drawable/ic_settings"
-                android:text="@string/settings" />
-
-            <!-- Cannot mess with fixed padding from here because of insets -->
-            <Space
-                android:layout_width="16dp"
-                android:layout_height="match_parent" />
-
-        </LinearLayout>
-
-    </HorizontalScrollView>
-
-    <androidx.constraintlayout.widget.ConstraintLayout
-        android:id="@+id/secondaryBottomBarLayout"
-        android:layout_width="0dp"
-        android:layout_height="72dp"
-        app:layout_constraintBottom_toTopOf="@+id/primaryBarLayout"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent">
-
-        <com.google.android.material.divider.MaterialDivider
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent" />
-
-        <ImageButton
-            android:id="@+id/proButton"
-            style="@style/Theme.Aperture.Camera.SecondaryBottomBarButton"
-            android:layout_marginStart="40dp"
-            android:contentDescription="@string/pro_button_description"
-            android:scaleType="fitXY"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
-            app:srcCompat="@drawable/ic_pro_button" />
-
-        <ImageButton
-            android:id="@+id/googleLensButton"
-            style="@style/Theme.Aperture.Camera.SecondaryBottomBarButton"
-            android:layout_marginStart="40dp"
-            android:contentDescription="@string/google_lens_button_description"
-            android:src="@drawable/ic_google_lens"
-            android:visibility="gone"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
-            app:tint="@android:color/white" />
 
         <org.lineageos.aperture.ui.views.LensSelectorLayout
             android:id="@+id/lensSelectorLayout"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
+            android:layout_marginBottom="4dp"
+            android:orientation="horizontal" />
 
-        <ImageButton
-            android:id="@+id/flashButton"
-            style="@style/Theme.Aperture.Camera.SecondaryBottomBarButton"
-            android:layout_marginEnd="40dp"
-            android:contentDescription="@string/flash_button_description"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
-            app:srcCompat="@drawable/ic_flash_off" />
-    </androidx.constraintlayout.widget.ConstraintLayout>
+        <org.lineageos.aperture.ui.views.CameraModeSelectorLayout
+            android:id="@+id/cameraModeSelectorLayout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
 
-    <androidx.constraintlayout.widget.ConstraintLayout
-        android:id="@+id/primaryBarLayout"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:paddingTop="16dp"
-        app:layout_constraintBottom_toTopOf="@+id/cameraModeSelectorLayout"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent">
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/primaryBarLayout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="8dp"
+            android:paddingBottom="20dp">
 
-        <ImageButton
-            android:id="@+id/shutterButton"
-            android:layout_width="75dp"
-            android:layout_height="75dp"
-            android:background="@null"
-            android:contentDescription="@string/shutter_button_description"
-            android:soundEffectsEnabled="false"
-            android:src="@drawable/avd_photo_capture"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintLeft_toLeftOf="parent"
-            app:layout_constraintRight_toRightOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
+            <androidx.cardview.widget.CardView
+                android:id="@+id/galleryButtonCardView"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:layout_marginStart="36dp"
+                app:cardBackgroundColor="#4D1A1A1A"
+                app:cardCornerRadius="26dp"
+                app:cardElevation="0dp"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent">
 
-        <androidx.cardview.widget.CardView
-            android:id="@+id/galleryButtonCardView"
-            android:layout_width="60dp"
-            android:layout_height="60dp"
-            android:layout_gravity="center"
-            android:layout_marginStart="32dp"
-            android:backgroundTint="?colorSecondaryContainer"
-            android:scaleType="fitXY"
-            app:cardCornerRadius="8dp"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent">
-
-            <FrameLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent">
-
-                <ImageView
-                    android:id="@+id/galleryButtonIconImageView"
+                <FrameLayout
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:contentDescription="@string/gallery_button_description"
-                    android:scaleX="0.50"
-                    android:scaleY="0.50"
-                    app:tint="?attr/colorOnSecondaryContainer" />
+                    android:layout_height="match_parent">
 
-                <ImageView
-                    android:id="@+id/galleryButtonPreviewImageView"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:contentDescription="@string/gallery_button_description"
-                    android:scaleType="centerCrop"
-                    android:visibility="gone" />
+                    <ImageView
+                        android:id="@+id/galleryButtonIconImageView"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@string/gallery_button_description"
+                        android:scaleX="0.48"
+                        android:scaleY="0.48"
+                        app:tint="@android:color/white" />
 
-            </FrameLayout>
+                    <ImageView
+                        android:id="@+id/galleryButtonPreviewImageView"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@string/gallery_button_description"
+                        android:scaleType="centerCrop"
+                        android:visibility="gone" />
 
-        </androidx.cardview.widget.CardView>
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/bg_gallery_ring" />
+                </FrameLayout>
+            </androidx.cardview.widget.CardView>
 
-        <ImageButton
-            android:id="@+id/flipCameraButton"
-            android:layout_width="60dp"
-            android:layout_height="60dp"
-            android:layout_marginEnd="32dp"
-            android:background="@null"
-            android:contentDescription="@string/flip_camera_button_description"
-            android:scaleType="center"
-            android:src="@drawable/ic_flip_camera"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
+            <ImageButton
+                android:id="@+id/shutterButton"
+                android:layout_width="76dp"
+                android:layout_height="76dp"
+                android:background="@null"
+                android:contentDescription="@string/shutter_button_description"
+                android:scaleType="fitCenter"
+                android:soundEffectsEnabled="false"
+                android:src="@drawable/avd_photo_capture"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
 
-        <ImageButton
-            android:id="@+id/videoRecordingStateButton"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:background="@null"
-            android:contentDescription="@string/video_recording_state_button_description"
-            android:src="@drawable/avd_video_recording_pause"
-            android:visibility="gone"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="@+id/flipCameraButton"
-            app:layout_constraintStart_toStartOf="@+id/flipCameraButton"
-            app:layout_constraintTop_toTopOf="parent" />
-    </androidx.constraintlayout.widget.ConstraintLayout>
+            <ImageButton
+                android:id="@+id/flipCameraButton"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="36dp"
+                android:background="@drawable/bg_round_action_button"
+                android:contentDescription="@string/flip_camera_button_description"
+                android:padding="11dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_flip_camera"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
 
-    <org.lineageos.aperture.ui.views.CameraModeSelectorLayout
-        android:id="@+id/cameraModeSelectorLayout"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent" />
+            <ImageButton
+                android:id="@+id/videoRecordingStateButton"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_round_action_button"
+                android:contentDescription="@string/video_recording_state_button_description"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/avd_video_recording_pause"
+                android:visibility="gone"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="@+id/flipCameraButton"
+                app:layout_constraintStart_toStartOf="@+id/flipCameraButton"
+                app:layout_constraintTop_toTopOf="parent" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+    </LinearLayout>
 
     <androidx.camera.view.ScreenFlashView
         android:id="@+id/screenFlashView"

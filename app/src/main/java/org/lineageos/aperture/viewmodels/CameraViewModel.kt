@@ -734,6 +734,23 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                 cameraConfiguration.camera.supportedExtensionModes.size > 1
     }
 
+    @androidx.annotation.OptIn(ExperimentalZeroShutterLag::class)
+    val isHdrToggleAvailable = combine(
+        cameraConfiguration,
+        cameraMode,
+        photoCaptureMode,
+    ) { cameraConfiguration, cameraMode, photoCaptureMode ->
+        cameraMode == CameraMode.PHOTO &&
+                photoCaptureMode != ImageCapture.CAPTURE_MODE_ZERO_SHUTTER_LAG &&
+                cameraConfiguration.camera.supportsExtensionMode(ExtensionMode.HDR)
+    }
+        .flowOn(Dispatchers.IO)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(),
+            initialValue = false,
+        )
+
     val enableHuaweiCameraModes get() = overlaysRepository.enableHuaweiCameraModes
 
     private val _proControls = MutableStateFlow(ProControlsState())
@@ -1478,6 +1495,25 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
             val extensionMode = supportedExtensionModes.toList().sorted().next(
                 cameraConfiguration.extensionMode
             ) ?: error("No extension mode supported by the camera")
+
+            preferencesRepository.photoEffect.value = extensionMode
+
+            cameraConfiguration.copy(
+                extensionMode = extensionMode,
+            )
+        }
+
+    fun togglePhotoHdr() =
+        updateConfiguration<CameraConfiguration.Photo> { cameraConfiguration ->
+            if (!cameraConfiguration.camera.supportsExtensionMode(ExtensionMode.HDR)) {
+                return@updateConfiguration cameraConfiguration
+            }
+
+            val extensionMode = if (cameraConfiguration.extensionMode == ExtensionMode.HDR) {
+                ExtensionMode.NONE
+            } else {
+                ExtensionMode.HDR
+            }
 
             preferencesRepository.photoEffect.value = extensionMode
 

@@ -10,6 +10,7 @@ import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.res.ColorStateList
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Rect
@@ -35,6 +36,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -92,6 +94,7 @@ import org.lineageos.aperture.ext.setColorCorrectionAberrationMode
 import org.lineageos.aperture.ext.setDistortionCorrectionMode
 import org.lineageos.aperture.ext.setEdgeMode
 import org.lineageos.aperture.ext.setFrameRate
+import org.lineageos.aperture.ext.hideToTop
 import org.lineageos.aperture.ext.setHotPixelMode
 import org.lineageos.aperture.ext.setHuaweiCameraModes
 import org.lineageos.aperture.ext.setNoiseReductionMode
@@ -99,8 +102,7 @@ import org.lineageos.aperture.ext.setPadding
 import org.lineageos.aperture.ext.setProControls
 import org.lineageos.aperture.ext.setShadingMode
 import org.lineageos.aperture.ext.setVideoStabilizationMode
-import org.lineageos.aperture.ext.slide
-import org.lineageos.aperture.ext.slideDown
+import org.lineageos.aperture.ext.slideFromTop
 import org.lineageos.aperture.ext.smoothRotate
 import kotlin.math.exp
 import kotlin.math.ln
@@ -160,6 +162,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     // Views
     private val aspectRatioButton by lazy { findViewById<Button>(R.id.aspectRatioButton) }
+    private val bottomControlsContainer by lazy { findViewById<LinearLayout>(R.id.bottomControlsContainer) }
     private val highResolutionButton by lazy { findViewById<Button>(R.id.highResolutionButton) }
     private val cameraModeSelectorLayout by lazy { findViewById<CameraModeSelectorLayout>(R.id.cameraModeSelectorLayout) }
     private val capturePreviewLayout by lazy { findViewById<CapturePreviewLayout>(R.id.capturePreviewLayout) }
@@ -174,6 +177,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val googleLensButton by lazy { findViewById<ImageButton>(R.id.googleLensButton) }
     private val gridButton by lazy { findViewById<Button>(R.id.gridButton) }
     private val gridView by lazy { findViewById<GridView>(R.id.gridView) }
+    private val hdrButton by lazy { findViewById<ImageButton>(R.id.hdrButton) }
     private val islandView by lazy { findViewById<IslandView>(R.id.islandView) }
     private val lensSelectorLayout by lazy { findViewById<LensSelectorLayout>(R.id.lensSelectorLayout) }
     private val levelerView by lazy { findViewById<LevelerView>(R.id.levelerView) }
@@ -188,15 +192,18 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val proSlider by lazy { findViewById<HorizontalSlider>(R.id.proSlider) }
     private val micButton by lazy { findViewById<Button>(R.id.micButton) }
     private val previewBlurView by lazy { findViewById<PreviewBlurView>(R.id.previewBlurView) }
-    private val proButton by lazy { findViewById<ImageButton>(R.id.proButton) }
+    private val quickOptionsButton by lazy { findViewById<ImageButton>(R.id.quickOptionsButton) }
     private val screenFlashView by lazy { findViewById<ScreenFlashView>(R.id.screenFlashView) }
-    private val secondaryBottomBarLayout by lazy { findViewById<ConstraintLayout>(R.id.secondaryBottomBarLayout) }
     private val secondaryTopBarLayout by lazy { findViewById<HorizontalScrollView>(R.id.secondaryTopBarLayout) }
-    private val settingsButton by lazy { findViewById<Button>(R.id.settingsButton) }
+    private val settingsButton by lazy { findViewById<ImageButton>(R.id.settingsButton) }
     private val shutterButton by lazy { findViewById<ImageButton>(R.id.shutterButton) }
     private val timerButton by lazy { findViewById<Button>(R.id.timerButton) }
+    private val topBarLayout by lazy { findViewById<LinearLayout>(R.id.topBarLayout) }
     private val videoFrameRateButton by lazy { findViewById<Button>(R.id.videoFrameRateButton) }
+    private val videoFrameRateQuickButton by lazy { findViewById<TextView>(R.id.videoFrameRateQuickButton) }
     private val videoQualityButton by lazy { findViewById<Button>(R.id.videoQualityButton) }
+    private val videoQualityQuickButton by lazy { findViewById<TextView>(R.id.videoQualityQuickButton) }
+    private val videoQuickControlsLayout by lazy { findViewById<LinearLayout>(R.id.videoQuickControlsLayout) }
     private val videoRecordingStateButton by lazy { findViewById<ImageButton>(R.id.videoRecordingStateButton) }
     private val videoDynamicRangeButton by lazy { findViewById<Button>(R.id.videoDynamicRangeButton) }
     private val viewFinder by lazy { findViewById<PreviewView>(R.id.viewFinder) }
@@ -320,9 +327,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     private val forceTorchSnackbar by lazy {
         Snackbar.make(
-            secondaryBottomBarLayout, R.string.force_torch_help, Snackbar.LENGTH_INDEFINITE
+            bottomControlsContainer, R.string.force_torch_help, Snackbar.LENGTH_INDEFINITE
         )
-            .setAnchorView(secondaryBottomBarLayout)
+            .setAnchorView(bottomControlsContainer)
             .setAction(android.R.string.ok) {
                 viewModel.setForceModeHelpShown(true)
             }
@@ -438,18 +445,29 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         // Setup window insets
         ViewCompat.setOnApplyWindowInsetsListener(mainLayout) { _, windowInsets ->
-            val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val insets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
 
-            cameraModeSelectorLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                bottomMargin = insets.bottom
-                leftMargin = insets.left
-                rightMargin = insets.right
-            }
+            topBarLayout.setPadding(
+                16.px + insets.left,
+                8.px + insets.top,
+                16.px + insets.right,
+                8.px,
+            )
+
+            bottomControlsContainer.setPadding(
+                systemBars.left,
+                8.px,
+                systemBars.right,
+                systemBars.bottom,
+            )
 
             capturePreviewLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                bottomMargin = insets.bottom
-                leftMargin = insets.left
-                rightMargin = insets.right
+                bottomMargin = systemBars.bottom
+                leftMargin = systemBars.left
+                rightMargin = systemBars.right
             }
 
             windowInsets
@@ -533,9 +551,12 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             }
         }
 
-        // Set secondary bottom bar button callbacks
-        proButton.setOnClickListener {
-            secondaryTopBarLayout.slide()
+        // Set top bar callbacks
+        hdrButton.setOnClickListener { viewModel.togglePhotoHdr() }
+        videoQualityQuickButton.setOnClickListener { viewModel.cycleVideoQuality() }
+        videoFrameRateQuickButton.setOnClickListener { viewModel.cycleVideoFrameRate() }
+        quickOptionsButton.setOnClickListener {
+            secondaryTopBarLayout.slideFromTop()
         }
         googleLensButton.setOnClickListener {
             dismissKeyguardAndRun {
@@ -560,7 +581,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             handler.removeMessages(MSG_HIDE_EXPOSURE_SLIDER)
             handler.sendMessageDelayed(handler.obtainMessage(MSG_HIDE_EXPOSURE_SLIDER), 2000)
 
-            secondaryTopBarLayout.slideDown()
+            secondaryTopBarLayout.hideToTop()
         }
 
         // Observe preview stream state
@@ -824,8 +845,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 videoDynamicRangeButton.isVisible = cameraMode == CameraMode.VIDEO
                 micButton.isVisible = cameraMode == CameraMode.VIDEO
 
-                // Update secondary bottom bar buttons
-                proButton.isVisible = cameraMode != CameraMode.QR
+                // Update top bar buttons
+                videoQuickControlsLayout.isVisible = cameraMode == CameraMode.VIDEO
+                quickOptionsButton.isVisible = cameraMode != CameraMode.QR
                 googleLensButton.isVisible = cameraMode == CameraMode.QR && isGoogleLensAvailable
 
                 // Update primary bar buttons
@@ -988,6 +1010,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 highResolutionButton.isEnabled = cameraState == CameraState.IDLE
                 manualModeButton.isEnabled = cameraState == CameraState.IDLE
                 effectButton.isEnabled = cameraState == CameraState.IDLE
+                hdrButton.isEnabled = cameraState == CameraState.IDLE
+                quickOptionsButton.isEnabled = cameraState == CameraState.IDLE
                 settingsButton.isEnabled = cameraState == CameraState.IDLE
 
                 lensSelectorLayout.setCameraState(cameraState)
@@ -1040,10 +1064,13 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     }
                 }
 
-                // Rotate secondary bottom bar buttons
-                proButton.smoothRotate(compensationValue)
-                lensSelectorLayout.setScreenRotation(screenRotation)
+                // Rotate top bar buttons
                 flashButton.smoothRotate(compensationValue)
+                hdrButton.smoothRotate(compensationValue)
+                quickOptionsButton.smoothRotate(compensationValue)
+                googleLensButton.smoothRotate(compensationValue)
+                settingsButton.smoothRotate(compensationValue)
+                lensSelectorLayout.setScreenRotation(screenRotation)
 
                 // Rotate primary bar buttons
                 galleryButtonCardView.smoothRotate(compensationValue)
@@ -1175,11 +1202,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             viewModel.thermalStatus.collectLatest { thermalStatus ->
                 val showSnackBar = { stringId: Int ->
                     Snackbar.make(
-                        secondaryBottomBarLayout,
+                        bottomControlsContainer,
                         stringId,
                         Snackbar.LENGTH_INDEFINITE
                     )
-                        .setAnchorView(secondaryBottomBarLayout)
+                        .setAnchorView(bottomControlsContainer)
                         .setAction(android.R.string.ok) {
                             // Do nothing
                         }
@@ -1331,6 +1358,17 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         launch {
             viewModel.photoEffect.collectLatest { photoEffect ->
+                val isHdr = photoEffect == ExtensionMode.HDR
+                hdrButton.setImageResource(
+                    if (isHdr) R.drawable.ic_hdr_on else R.drawable.ic_hdr_off
+                )
+                hdrButton.imageTintList = ColorStateList.valueOf(
+                    ContextCompat.getColor(
+                        this@CameraActivity,
+                        if (isHdr) R.color.yellow else android.R.color.white,
+                    )
+                )
+
                 // Update secondary bar buttons
                 effectButton.setCompoundDrawablesWithIntrinsicBounds(
                     0,
@@ -1357,6 +1395,12 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                         else -> R.string.effect_none
                     }
                 )
+            }
+        }
+
+        launch {
+            viewModel.isHdrToggleAvailable.collectLatest { available ->
+                hdrButton.isVisible = available
             }
         }
 
@@ -1426,37 +1470,43 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     0,
                     0
                 )
-                videoQualityButton.setText(
-                    when (videoQuality) {
-                        Quality.SD -> R.string.video_quality_sd
-                        Quality.HD -> R.string.video_quality_hd
-                        Quality.FHD -> R.string.video_quality_fhd
-                        Quality.QHD -> R.string.video_quality_qhd
-                        Quality.UHD -> R.string.video_quality_uhd
-                        else -> throw Exception("Unknown video quality $videoQuality")
-                    }
-                )
+                val qualityStringRes = when (videoQuality) {
+                    Quality.SD -> R.string.video_quality_sd
+                    Quality.HD -> R.string.video_quality_hd
+                    Quality.FHD -> R.string.video_quality_fhd
+                    Quality.QHD -> R.string.video_quality_qhd
+                    Quality.UHD -> R.string.video_quality_uhd
+                    else -> throw Exception("Unknown video quality $videoQuality")
+                }
+                videoQualityButton.setText(qualityStringRes)
+                videoQualityQuickButton.setText(qualityStringRes)
             }
         }
 
         launch {
             viewModel.isVideoQualityButtonEnabled.collectLatest { isVideoQualityButtonEnabled ->
                 videoQualityButton.isEnabled = isVideoQualityButtonEnabled
+                videoQualityQuickButton.isEnabled = isVideoQualityButtonEnabled
+                videoQualityQuickButton.alpha = if (isVideoQualityButtonEnabled) 1f else 0.5f
             }
         }
 
         launch {
             viewModel.videoFrameRate.collectLatest { videoFrameRate ->
                 // Update secondary bar buttons
-                videoFrameRateButton.text = videoFrameRate?.let {
+                val frameRateText = videoFrameRate?.let {
                     resources.getString(R.string.video_framerate_value, it.value)
                 } ?: resources.getString(R.string.video_framerate_auto)
+                videoFrameRateButton.text = frameRateText
+                videoFrameRateQuickButton.text = frameRateText
             }
         }
 
         launch {
             viewModel.isVideoFrameRateButtonEnabled.collectLatest { isVideoFrameRateButtonEnabled ->
                 videoFrameRateButton.isEnabled = isVideoFrameRateButtonEnabled
+                videoFrameRateQuickButton.isEnabled = isVideoFrameRateButtonEnabled
+                videoFrameRateQuickButton.alpha = if (isVideoFrameRateButtonEnabled) 1f else 0.5f
             }
         }
 

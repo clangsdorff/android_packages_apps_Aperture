@@ -12,8 +12,11 @@
     <string name="flip_camera_button_description">Kamerayı çevir</string>
     <string name="gallery_button_description">Galeri</string>
     <string name="google_lens_button_description">Google Lens\' i aç</string>
+    <string name="hdr_button_description">HDR</string>
     <string name="image_view_description">Resim ön izleme</string>
     <string name="pro_button_description">Pro ayarları</string>
+    <string name="quick_options_button_description">Hızlı seçenekler</string>
+    <string name="settings_button_description">Ayarlar</string>
     <string name="shutter_button_description">Deklanşör</string>
     <string name="video_recording_state_button_description">Video kaydını duraklat/devam ettir</string>
     <string name="timer_off">ZAMANLAYICI KAPALI</string>
