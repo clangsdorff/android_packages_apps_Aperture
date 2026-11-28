@@ -420,6 +420,9 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     private val _isBurstCapturing = MutableStateFlow(false)
     val isBurstCapturing = _isBurstCapturing.asStateFlow()
 
+    private val _aeAfLocked = MutableStateFlow(false)
+    val aeAfLocked = _aeAfLocked.asStateFlow()
+
     private var burstStopRequested = false
     private var burstInFlight = false
 
@@ -2159,6 +2162,15 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         this.videoMicMode.value = videoMicrophoneEnabled
 
         preferencesRepository.videoMicMode.value = videoMicrophoneEnabled
+    }
+
+    fun setAeAfLocked(locked: Boolean) {
+        if (_aeAfLocked.value != locked) {
+            _aeAfLocked.value = locked
+            if (!locked) {
+                cameraController.cameraControl?.cancelFocusAndMetering()
+            }
+        }
     }
 
     /**

@@ -55,6 +55,7 @@ import androidx.camera.camera2.interop.CaptureRequestOptions
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.AspectRatio
 import androidx.camera.core.ExperimentalZeroShutterLag
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.MirrorMode
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
@@ -101,6 +102,7 @@ import org.lineageos.aperture.ext.flashMode
 import org.lineageos.aperture.ext.mapToRange
 import org.lineageos.aperture.ext.px
 import org.lineageos.aperture.ext.scale
+import org.lineageos.aperture.ext.setAeLock
 import org.lineageos.aperture.ext.setColorCorrectionAberrationMode
 import org.lineageos.aperture.ext.setDistortionCorrectionMode
 import org.lineageos.aperture.ext.setEdgeMode
@@ -147,6 +149,7 @@ import org.lineageos.aperture.ui.views.ArcZoomView
 import org.lineageos.aperture.ui.views.CameraModeSelectorLayout
 import org.lineageos.aperture.ui.views.CapturePreviewLayout
 import org.lineageos.aperture.ui.views.CountDownView
+import org.lineageos.aperture.ui.views.FocusOverlayView
 import org.lineageos.aperture.ui.views.GridView
 import org.lineageos.aperture.ui.views.IslandView
 import org.lineageos.aperture.ui.views.LensSelectorLayout
@@ -177,6 +180,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val activeSubModeChip by lazy { findViewById<LinearLayout>(R.id.activeSubModeChip) }
     private val activeSubModeCloseButton by lazy { findViewById<ImageButton>(R.id.activeSubModeCloseButton) }
     private val activeSubModeLabel by lazy { findViewById<TextView>(R.id.activeSubModeLabel) }
+    private val aeAfLockBanner by lazy { findViewById<TextView>(R.id.aeAfLockBanner) }
     private val aspectRatioButton by lazy { findViewById<Button>(R.id.aspectRatioButton) }
     private val bigCenterHudLayout by lazy { findViewById<LinearLayout>(R.id.bigCenterHudLayout) }
     private val bottomControlsContainer by lazy { findViewById<LinearLayout>(R.id.bottomControlsContainer) }
@@ -189,6 +193,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val exposureLevel by lazy { findViewById<VerticalSlider>(R.id.exposureLevel) }
     private val flashButton by lazy { findViewById<ImageButton>(R.id.flashButton) }
     private val flipCameraButton by lazy { findViewById<ImageButton>(R.id.flipCameraButton) }
+    private val focusOverlayView by lazy { findViewById<FocusOverlayView>(R.id.focusOverlayView) }
     private val galleryButtonCardView by lazy { findViewById<CardView>(R.id.galleryButtonCardView) }
     private val galleryButtonIconImageView by lazy { findViewById<ImageView>(R.id.galleryButtonIconImageView) }
     private val galleryButtonPreviewImageView by lazy { findViewById<ImageView>(R.id.galleryButtonPreviewImageView) }
@@ -290,6 +295,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private var viewFinderDownTime = 0L
     private var viewFinderMultiTouch = false
     private var viewFinderSwipeConsumed = false
+    private var viewFinderLongPressConsumed = false
+    private var aeAfMeteringRequest = 0
+    private var aeAfMetering = false
     private var pendingCameraFlipTransition = false
     private var flipButtonAnimator: Animator? = null
     private val gestureDetector by lazy {
@@ -297,6 +305,18 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             override fun onSingleTapUp(e: MotionEvent): Boolean {
                 viewFinderTouchEvent = e
                 return false
+            }
+
+            override fun onLongPress(e: MotionEvent) {
+                if (viewFinderMultiTouch || viewFinderSwipeConsumed ||
+                    handler.hasMessages(MSG_ON_PINCH_TO_ZOOM) ||
+                    viewModel.cameraMode.value == CameraMode.QR ||
+                    viewModel.isMoreGridVisible.value
+                ) {
+                    return
+                }
+                viewFinderLongPressConsumed = true
+                lockAeAfAt(e.x, e.y)
             }
 
             override fun onFling(
@@ -632,6 +652,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     viewFinderDownTime = event.eventTime
                     viewFinderMultiTouch = false
                     viewFinderSwipeConsumed = false
+                    viewFinderLongPressConsumed = false
                 }
 
                 MotionEvent.ACTION_POINTER_DOWN -> {
@@ -648,6 +669,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 MotionEvent.ACTION_MOVE -> {
                     if (!viewFinderMultiTouch &&
                         !viewFinderSwipeConsumed &&
+                        !viewFinderLongPressConsumed &&
                         !handler.hasMessages(MSG_ON_PINCH_TO_ZOOM)
                     ) {
                         val dx = event.x - viewFinderDownX
@@ -667,23 +689,23 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
                 MotionEvent.ACTION_UP,
                 MotionEvent.ACTION_CANCEL -> {
-                    val consumed = viewFinderSwipeConsumed
+                    val consumed = viewFinderSwipeConsumed || viewFinderLongPressConsumed
                     viewFinderSwipeConsumed = false
+                    viewFinderLongPressConsumed = false
                     viewFinderMultiTouch = false
                     if (consumed) {
                         return@setOnTouchListener true
                     }
                 }
             }
-            return@setOnTouchListener viewFinderSwipeConsumed
+            return@setOnTouchListener viewFinderSwipeConsumed || viewFinderLongPressConsumed
         }
         viewFinder.setOnClickListener {
+            if (viewModel.aeAfLocked.value) {
+                viewModel.setAeAfLocked(false)
+            }
             if (!viewModel.proControls.value.enabled) {
                 viewModel.setExposureCompensationLevel(0.5f)
-
-                exposureLevel.isVisible = true
-                handler.removeMessages(MSG_HIDE_EXPOSURE_SLIDER)
-                handler.sendMessageDelayed(handler.obtainMessage(MSG_HIDE_EXPOSURE_SLIDER), 2000)
             }
 
             secondaryTopBarLayout.hideToTop()
@@ -692,6 +714,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 activeProParam = null
                 updateProPanel()
             }
+        }
+
+        focusOverlayView.onEvProgressChanged = { progress ->
+            viewModel.setExposureCompensationLevel(progress)
         }
 
         // Observe preview stream state
@@ -1167,6 +1193,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     activeProParam = null
                     proDrawerLayout.isVisible = false
                     hideArcZoomSlider()
+                    focusOverlayView.hideImmediate()
+                    viewModel.setAeAfLocked(false)
                 }
                 updateLensSelectorVisibility()
             }
@@ -1378,6 +1406,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
                 // Rotate sliders
                 exposureLevel.screenRotation = screenRotation
+                focusOverlayView.screenRotation = screenRotation
                 arcZoomView.screenRotation = screenRotation
 
                 // Rotate info chip
@@ -1629,29 +1658,36 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             viewModel.tapToFocusInfoState.collectLatest { tapToFocusInfoState ->
                 when (tapToFocusInfoState.focusState) {
                     CameraController.TAP_TO_FOCUS_STARTED -> {
-                        viewFinderFocus.x =
-                            tapToFocusInfoState.tapPoint!!.x - (viewFinderFocus.width / 2)
-                        viewFinderFocus.y =
-                            tapToFocusInfoState.tapPoint!!.y - (viewFinderFocus.height / 2)
-                        viewFinderFocus.isVisible = true
-                        handler.removeMessages(MSG_HIDE_FOCUS_RING)
-                        ValueAnimator.ofInt(0.px, 8.px).apply {
-                            addUpdateListener { anim ->
-                                viewFinderFocus.setPadding(anim.animatedValue as Int)
-                            }
-                        }.start()
+                        val tapPoint = tapToFocusInfoState.tapPoint ?: return@collectLatest
+                        if (viewModel.aeAfLocked.value) {
+                            viewModel.setAeAfLocked(false)
+                        }
+                        if (!viewModel.proControls.value.enabled) {
+                            viewModel.setExposureCompensationLevel(0.5f)
+                        }
+                        focusOverlayView.showFocusStart(tapPoint.x, tapPoint.y, locked = false)
                     }
 
-                    else -> {
-                        handler.removeMessages(MSG_HIDE_FOCUS_RING)
-                        ValueAnimator.ofInt(8.px, 0.px).apply {
-                            addUpdateListener { anim ->
-                                viewFinderFocus.setPadding(anim.animatedValue as Int)
-                            }
-                        }.start()
-
-                        handler.sendMessageDelayed(handler.obtainMessage(MSG_HIDE_FOCUS_RING), 500)
+                    CameraController.TAP_TO_FOCUS_FOCUSED -> {
+                        focusOverlayView.onFocusCompleted(true)
                     }
+
+                    CameraController.TAP_TO_FOCUS_NOT_FOCUSED,
+                    CameraController.TAP_TO_FOCUS_FAILED -> {
+                        focusOverlayView.onFocusCompleted(false)
+                    }
+
+                    else -> Unit
+                }
+            }
+        }
+
+        launch {
+            viewModel.aeAfLocked.collectLatest { locked ->
+                aeAfLockBanner.isVisible = locked
+                focusOverlayView.setLocked(locked)
+                viewModel.cameraConfiguration.replayCache.lastOrNull()?.let { config ->
+                    applyCaptureRequestOptions(config, viewModel.proControls.value)
                 }
             }
         }
@@ -1669,6 +1705,15 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                         false -> EXPOSURE_LEVEL_FORMATTER.format(ev).toString()
                     }
                 }
+                val camera = viewModel.cameraConfiguration.replayCache.lastOrNull()?.camera
+                val evStep = camera?.exposureCompensationStep ?: (1f / 3f)
+                val evIndex = Int.mapToRange(range, level)
+                focusOverlayView.setEvConfig(
+                    enabled = !viewModel.proControls.value.enabled && range.endInclusive > range.start,
+                    progress = level,
+                    steps = range.endInclusive - range.start,
+                    formattedEv = formatEvValue(evIndex * evStep),
+                )
                 if (viewModel.proControls.value.enabled) {
                     updateProPanel()
                 }
@@ -1799,6 +1844,15 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 } else {
                     updateProPanel()
                 }
+                val evCamera = viewModel.cameraConfiguration.replayCache.lastOrNull()?.camera
+                val evStep = evCamera?.exposureCompensationStep ?: (1f / 3f)
+                val evIdx = Int.mapToRange(currentEvRange, currentEvLevel)
+                focusOverlayView.setEvConfig(
+                    enabled = !proControls.enabled && currentEvRange.endInclusive > currentEvRange.start,
+                    progress = currentEvLevel,
+                    steps = currentEvRange.endInclusive - currentEvRange.start,
+                    formattedEv = formatEvValue(evIdx * evStep),
+                )
 
                 viewModel.cameraConfiguration.replayCache.lastOrNull()?.let { config ->
                     applyCaptureRequestOptions(config, proControls)
@@ -2209,6 +2263,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
         lastObservedZoomRatio = null
         hideArcZoomSlider()
+        focusOverlayView.hideImmediate()
+        viewModel.setAeAfLocked(false)
 
         // Unbind previous use cases
         viewModel.cameraController.unbind()
@@ -2445,10 +2501,50 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 proControls = proControls,
                 enableHuaweiModes = viewModel.enableHuaweiCameraModes,
             )
+            .setAeLock(viewModel.aeAfLocked.value && !aeAfMetering)
 
         runCatching {
             camera2CameraControl.setCaptureRequestOptions(builder.build())
         }
+    }
+
+    private fun lockAeAfAt(x: Float, y: Float) {
+        viewFinder.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        secondaryTopBarLayout.hideToTop()
+        hideArcZoomSlider()
+
+        val point = viewFinder.meteringPointFactory.createPoint(x, y)
+        val action = FocusMeteringAction.Builder(
+            point,
+            FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE or FocusMeteringAction.FLAG_AWB,
+        ).disableAutoCancel().build()
+
+        // AE lock must wait for metering to converge on the new point
+        val meteringRequest = ++aeAfMeteringRequest
+        aeAfMetering = true
+        viewModel.setAeAfLocked(true)
+        viewModel.cameraConfiguration.replayCache.lastOrNull()?.let { config ->
+            applyCaptureRequestOptions(config, viewModel.proControls.value)
+        }
+        focusOverlayView.showFocusStart(x, y, locked = true)
+
+        val future = viewModel.cameraController.cameraControl?.startFocusAndMetering(action)
+        if (future == null) {
+            aeAfMetering = false
+        }
+        future?.addListener(
+            {
+                val focused = runCatching { future.get().isFocusSuccessful }.getOrDefault(true)
+                focusOverlayView.onFocusCompleted(focused)
+                if (meteringRequest == aeAfMeteringRequest) {
+                    aeAfMetering = false
+                    viewModel.cameraConfiguration.replayCache.lastOrNull()?.let { config ->
+                        applyCaptureRequestOptions(config, viewModel.proControls.value)
+                    }
+                }
+            },
+            ContextCompat.getMainExecutor(this),
+        )
     }
 
     private fun updateLensSelectorVisibility() {

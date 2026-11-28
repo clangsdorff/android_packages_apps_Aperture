@@ -175,6 +175,7 @@
     <string name="thermal_status_emergency">Acil düzeyde ısınma, uygulama şimdi kapanacak.</string>
     <string name="thermal_status_shutdown">Güç kesme düzeyinde ısınma, cihaz kapanacak.</string>
     <string name="force_torch_help">Fotoğraf modundayken flaş tuşuna uzun basarak el feneri moduna geçiş yapabilirsiniz.</string>
+    <string name="ae_af_lock_tips">Pozlama ve odak kilitlendi.</string>
     <string name="camera_mode_night">Gece</string>
     <string name="camera_mode_portrait">Portre</string>
     <string name="camera_mode_photo">Fotoğraf</string>

@@ -216,6 +216,14 @@ fun CaptureRequestOptions.Builder.setHuaweiCameraModes(
 }
 
 @androidx.camera.camera2.interop.ExperimentalCamera2Interop
+fun CaptureRequestOptions.Builder.setAeLock(
+    locked: Boolean,
+): CaptureRequestOptions.Builder = setOrClearCaptureRequestOption(
+    CaptureRequest.CONTROL_AE_LOCK,
+    if (locked) true else null,
+)
+
+@androidx.camera.camera2.interop.ExperimentalCamera2Interop
 fun CaptureRequestOptions.Builder.setProControls(
     proControls: ProControlsState,
     enableHuaweiModes: Boolean,

@@ -238,6 +238,7 @@
 
     <!-- Force torch help -->
     <string name="force_torch_help">On photo mode, you can long press the flash button to switch into torch mode.</string>
+    <string name="ae_af_lock_tips">Exposure and focus are locked.</string>
 
     <!-- Camera modes -->
     <string name="camera_mode_night">Night</string>

@@ -58,12 +58,22 @@
         app:layout_constraintStart_toStartOf="@+id/viewFinder"
         app:layout_constraintTop_toTopOf="@+id/viewFinder" />
 
+    <org.lineageos.aperture.ui.views.FocusOverlayView
+        android:id="@+id/focusOverlayView"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="invisible"
+        app:layout_constraintBottom_toBottomOf="@+id/viewFinder"
+        app:layout_constraintEnd_toEndOf="@+id/viewFinder"
+        app:layout_constraintStart_toStartOf="@+id/viewFinder"
+        app:layout_constraintTop_toTopOf="@+id/viewFinder" />
+
     <ImageView
         android:id="@+id/viewFinderFocus"
         android:layout_width="75dp"
         android:layout_height="75dp"
         android:src="@drawable/camera_focus_circle"
-        android:visibility="invisible"
+        android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="@+id/viewFinder"
         app:layout_constraintEnd_toEndOf="@+id/viewFinder"
         app:layout_constraintStart_toStartOf="@+id/viewFinder"
@@ -372,6 +382,26 @@
             app:srcCompat="@drawable/ic_close"
             app:tint="@android:color/white" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/aeAfLockBanner"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_top_pill"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="6dp"
+        android:shadowColor="#99000000"
+        android:shadowDx="0"
+        android:shadowDy="1"
+        android:shadowRadius="2"
+        android:text="@string/ae_af_lock_tips"
+        android:textColor="@android:color/white"
+        android:textSize="13sp"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/topBarLayout" />
 
     <org.lineageos.aperture.ui.views.SwipeableLinearLayout
         android:id="@+id/moreModesOverlay"
