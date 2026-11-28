@@ -2054,7 +2054,13 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
             when (item) {
                 MoreModeItem.HIGH_RES -> {
-                    iconView.setImageResource(R.drawable.ic_high_res)
+                    iconView.setImageResource(
+                        if (highResMp == 48 || highResMp <= 0) {
+                            R.drawable.ic_high_res
+                        } else {
+                            R.drawable.ic_high_res_generic
+                        }
+                    )
                     labelView.text = if (highResMp > 0) {
                         getString(R.string.photo_megapixels, highResMp)
                     } else {

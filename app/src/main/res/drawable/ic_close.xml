@@ -1,15 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-     SPDX-FileCopyrightText: Material Design Authors / Google LLC
-     SPDX-License-Identifier: Apache-2.0
--->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="48dp"
-    android:height="48dp"
-    android:tint="#000000"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
     <path
         android:fillColor="@android:color/white"
-        android:pathData="M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z" />
+        android:pathData="M8,6.2594L12.1731,2.0863C12.6538,1.6057 13.433,1.6057 13.9137,2.0863C14.3943,2.567 14.3943,3.3462 13.9137,3.8269L9.7406,8L13.9137,12.1731C14.3943,12.6538 14.3943,13.433 13.9137,13.9137C13.433,14.3943 12.6538,14.3943 12.1731,13.9137L8,9.7406L3.8269,13.9137C3.3462,14.3943 2.567,14.3943 2.0863,13.9137C1.6057,13.433 1.6057,12.6538 2.0863,12.1731L6.2594,8L2.0863,3.8269C1.6057,3.3462 1.6057,2.567 2.0863,2.0863C2.567,1.6057 3.3462,1.6057 3.8269,2.0863L8,6.2594Z" />
 </vector>

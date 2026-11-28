@@ -1,15 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-     SPDX-FileCopyrightText: Material Design Authors / Google LLC
-     SPDX-License-Identifier: Apache-2.0
--->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:tint="#000000"
-    android:viewportWidth="960"
-    android:viewportHeight="960">
+    android:viewportWidth="24"
+    android:viewportHeight="24">
     <path
         android:fillColor="@android:color/white"
-        android:pathData="M320,800L320,640L160,640L160,560L320,560L320,400L160,400L160,320L320,320L320,160L400,160L400,320L560,320L560,160L640,160L640,320L800,320L800,400L640,400L640,560L800,560L800,640L640,640L640,800L560,800L560,640L400,640L400,800L320,800ZM400,560L560,560L560,400L400,400L400,560Z" />
+        android:fillType="evenOdd"
+        android:pathData="M15,16.5L9,16.5L9,20.25C9,20.6642 8.6642,21 8.25,21C7.8358,21 7.5,20.6642 7.5,20.25L7.5,16.5L3.75,16.5C3.3358,16.5 3,16.1642 3,15.75C3,15.3358 3.3358,15 3.75,15L7.5,15L7.5,9L3.75,9C3.3358,9 3,8.6642 3,8.25C3,7.8358 3.3358,7.5 3.75,7.5L7.5,7.5L7.5,3.75C7.5,3.3358 7.8358,3 8.25,3C8.6642,3 9,3.3358 9,3.75L9,7.5L15,7.5L15,3.75C15,3.3358 15.3358,3 15.75,3C16.1642,3 16.5,3.3358 16.5,3.75L16.5,7.5L20.25,7.5C20.6642,7.5 21,7.8358 21,8.25C21,8.6642 20.6642,9 20.25,9L16.5,9L16.5,15L20.25,15C20.6642,15 21,15.3358 21,15.75C21,16.1642 20.6642,16.5 20.25,16.5L16.5,16.5L16.5,20.25C16.5,20.6642 16.1642,21 15.75,21C15.3358,21 15,20.6642 15,20.25L15,16.5ZM15,15L15,9L9,9L9,15L15,15Z" />
 </vector>
