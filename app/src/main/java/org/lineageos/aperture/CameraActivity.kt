@@ -110,6 +110,7 @@ import org.lineageos.aperture.ext.setFrameRate
 import org.lineageos.aperture.ext.hideToTop
 import org.lineageos.aperture.ext.setHotPixelMode
 import org.lineageos.aperture.ext.setHuaweiCameraModes
+import org.lineageos.aperture.ext.setHuaweiPortraitEffects
 import org.lineageos.aperture.ext.setNoiseReductionMode
 import org.lineageos.aperture.ext.setPadding
 import org.lineageos.aperture.ext.setProControls
@@ -211,6 +212,13 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val manualModeButton by lazy { findViewById<Button>(R.id.manualModeButton) }
     private val moreModesGrid by lazy { findViewById<GridLayout>(R.id.moreModesGrid) }
     private val moreModesOverlay by lazy { findViewById<SwipeableLinearLayout>(R.id.moreModesOverlay) }
+    private val nightHintBanner by lazy { findViewById<TextView>(R.id.nightHintBanner) }
+    private val portraitActiveValueText by lazy { findViewById<TextView>(R.id.portraitActiveValueText) }
+    private val portraitAperturePill by lazy { findViewById<TextView>(R.id.portraitAperturePill) }
+    private val portraitBeautyPill by lazy { findViewById<TextView>(R.id.portraitBeautyPill) }
+    private val portraitDrawerLayout by lazy { findViewById<LinearLayout>(R.id.portraitDrawerLayout) }
+    private val portraitEffectLayout by lazy { findViewById<LinearLayout>(R.id.portraitEffectLayout) }
+    private val portraitScaleRuler by lazy { findViewById<ProScaleRulerView>(R.id.portraitScaleRuler) }
     private val primaryBarLayout by lazy { findViewById<ConstraintLayout>(R.id.primaryBarLayout) }
     private val proActiveValueText by lazy { findViewById<TextView>(R.id.proActiveValueText) }
     private val proAfIndicator by lazy { findViewById<View>(R.id.proAfIndicator) }
@@ -218,6 +226,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val proAfTitle by lazy { findViewById<TextView>(R.id.proAfTitle) }
     private val proAfValue by lazy { findViewById<TextView>(R.id.proAfValue) }
     private val proAutoButton by lazy { findViewById<TextView>(R.id.proAutoButton) }
+    private val proChipBar by lazy { findViewById<LinearLayout>(R.id.proChipBar) }
     private val proControlsLayout by lazy { findViewById<LinearLayout>(R.id.proControlsLayout) }
     private val proDrawerLayout by lazy { findViewById<LinearLayout>(R.id.proDrawerLayout) }
     private val proEvIndicator by lazy { findViewById<View>(R.id.proEvIndicator) }
@@ -228,6 +237,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val proIsoTab by lazy { findViewById<LinearLayout>(R.id.proIsoTab) }
     private val proIsoTitle by lazy { findViewById<TextView>(R.id.proIsoTitle) }
     private val proIsoValue by lazy { findViewById<TextView>(R.id.proIsoValue) }
+    private val proMeteringIndicator by lazy { findViewById<View>(R.id.proMeteringIndicator) }
+    private val proMeteringTab by lazy { findViewById<LinearLayout>(R.id.proMeteringTab) }
+    private val proMeteringTitle by lazy { findViewById<TextView>(R.id.proMeteringTitle) }
+    private val proMeteringValue by lazy { findViewById<TextView>(R.id.proMeteringValue) }
     private val proResetButton by lazy { findViewById<TextView>(R.id.proResetButton) }
     private val proScaleRuler by lazy { findViewById<ProScaleRulerView>(R.id.proScaleRuler) }
     private val proShutterIndicator by lazy { findViewById<View>(R.id.proShutterIndicator) }
@@ -265,9 +278,12 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     // System services
     private val keyguardManager by lazy { getSystemService(KeyguardManager::class.java) }
 
-    private enum class ProParam { ISO, SHUTTER, EV, AF, WB }
+    private enum class ProParam { METERING, ISO, SHUTTER, EV, AF, WB }
+    private enum class PortraitTab { APERTURE, BEAUTY }
 
     private var activeProParam: ProParam? = null
+    private var activePortraitTab: PortraitTab? = null
+    private var lastBuiltPortraitTab: PortraitTab? = null
     private var lastBuiltRulerParam: ProParam? = null
     private var lastBuiltRulerCameraId: String? = null
     private var currentEvRange: ClosedRange<Int> = 0..0
@@ -276,6 +292,14 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private var proShutterStopsNs: List<Long> = emptyList()
     private var proFocusStops: List<Float> = emptyList()
     private var proEvIndices: List<Int> = emptyList()
+    private var proWbKelvinStops: List<Int> = (2800..7000 step 100).toList()
+    private var lastManualIso: Int? = null
+    private var lastManualShutterNs: Long? = null
+    private var lastManualFocusDist: Float? = null
+    private var lastManualWbKelvin: Int? = null
+    private var lastManualCameraId: String? = null
+    private var nightCaptureActive = false
+    private var nightCountdownRemainingMs = 0L
 
     /**
      * The currently shown URI.
@@ -419,6 +443,42 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
                 MSG_HIDE_BIG_HUD -> {
                     hideBigCenterHud()
+                }
+
+                MSG_HIDE_NIGHT_HINT -> {
+                    if (!nightCaptureActive) {
+                        nightHintBanner.isVisible = false
+                    }
+                }
+
+                MSG_NIGHT_COUNTDOWN_TICK -> {
+                    if (nightCaptureActive) {
+                        nightCountdownRemainingMs = (nightCountdownRemainingMs - 100L).coerceAtLeast(0L)
+                        if (nightCountdownRemainingMs > 0L) {
+                            showBigCenterHud(
+                                mainText = String.format(Locale.US, "%.1f", nightCountdownRemainingMs / 1000f),
+                                suffixText = "s",
+                                autoHideMs = 0L,
+                            )
+                            sendEmptyMessageDelayed(MSG_NIGHT_COUNTDOWN_TICK, 100L)
+                        } else {
+                            hideBigCenterHud()
+                        }
+                    }
+                }
+
+                MSG_HIDE_PRO_DRAWER -> {
+                    if (activeProParam != null) {
+                        activeProParam = null
+                        updateProPanel()
+                    }
+                }
+
+                MSG_HIDE_PORTRAIT_DRAWER -> {
+                    if (activePortraitTab != null) {
+                        activePortraitTab = null
+                        updatePortraitPanel()
+                    }
                 }
             }
         }
@@ -605,32 +665,85 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         micButton.setOnClickListener { viewModel.toggleVideoMicrophoneEnabled() }
         settingsButton.setOnClickListener { openSettings() }
 
+        proMeteringTab.setOnClickListener { toggleProParam(ProParam.METERING) }
         proIsoTab.setOnClickListener { toggleProParam(ProParam.ISO) }
         proShutterTab.setOnClickListener { toggleProParam(ProParam.SHUTTER) }
         proEvTab.setOnClickListener { toggleProParam(ProParam.EV) }
+        proEvTab.setOnLongClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            viewModel.toggleProAeLock()
+            true
+        }
         proAfTab.setOnClickListener { toggleProParam(ProParam.AF) }
         proWbTab.setOnClickListener { toggleProParam(ProParam.WB) }
+        proWbTab.setOnLongClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            viewModel.toggleProAwbLock()
+            true
+        }
         proAutoButton.setOnClickListener {
+            val pro = viewModel.proControls.value
             when (activeProParam) {
-                ProParam.ISO -> viewModel.setProIso(null)
-                ProParam.SHUTTER -> viewModel.setProExposureTime(null)
+                ProParam.METERING -> viewModel.setProMeteringMode(0)
+                ProParam.ISO -> {
+                    if (pro.iso != null) {
+                        lastManualIso = pro.iso
+                        viewModel.setProIso(null)
+                    } else {
+                        val restore = lastManualIso ?: proIsoStops.minByOrNull { abs(it - 200) }
+                        if (restore != null) viewModel.setProIso(restore)
+                    }
+                }
+                ProParam.SHUTTER -> {
+                    if (pro.exposureTimeNs != null) {
+                        lastManualShutterNs = pro.exposureTimeNs
+                        viewModel.setProExposureTime(null)
+                    } else {
+                        val restore = lastManualShutterNs
+                            ?: proShutterStopsNs.minByOrNull { abs(it - 16_666_667L) }
+                        if (restore != null) viewModel.setProExposureTime(restore)
+                    }
+                }
                 ProParam.EV -> viewModel.setExposureCompensationLevel(0.5f)
-                ProParam.AF -> viewModel.setProFocusDistance(null)
-                ProParam.WB -> viewModel.setProAwbMode(null)
+                ProParam.AF -> {
+                    if (pro.afMode == 3) {
+                        lastManualFocusDist = pro.focusDistance
+                        viewModel.setProAfMode(2, null)
+                    } else {
+                        val restore = lastManualFocusDist ?: proFocusStops.getOrNull(proFocusStops.size / 2) ?: 0f
+                        viewModel.setProAfMode(3, restore)
+                    }
+                }
+                ProParam.WB -> {
+                    if (pro.awbMode != null || pro.wbKelvin != null) {
+                        pro.wbKelvin?.let { lastManualWbKelvin = it }
+                        viewModel.setProAwbMode(null)
+                    } else {
+                        val restore = lastManualWbKelvin ?: 5000
+                        viewModel.setProWbKelvin(restore)
+                    }
+                }
                 null -> Unit
             }
+            scheduleHideProDrawer()
             updateProPanel()
         }
         proResetButton.setOnClickListener {
+            handler.removeMessages(MSG_HIDE_PRO_DRAWER)
             activeProParam = null
             viewModel.resetProControls()
             updateProPanel()
         }
         proScaleRuler.onStepSelectedByUser = { index ->
             viewModel.cameraSoundsUtils.playProGearSlide()
+            scheduleHideProDrawer()
             when (activeProParam) {
-                ProParam.ISO -> proIsoStops.getOrNull(index)?.let { viewModel.setProIso(it) }
+                ProParam.ISO -> proIsoStops.getOrNull(index)?.let {
+                    lastManualIso = it
+                    viewModel.setProIso(it)
+                }
                 ProParam.SHUTTER -> proShutterStopsNs.getOrNull(index)?.let {
+                    lastManualShutterNs = it
                     viewModel.setProExposureTime(it)
                 }
                 ProParam.EV -> proEvIndices.getOrNull(index)?.let { evIndex ->
@@ -640,9 +753,29 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     viewModel.setExposureCompensationLevel(level)
                 }
                 ProParam.AF -> proFocusStops.getOrNull(index)?.let {
+                    lastManualFocusDist = it
                     viewModel.setProFocusDistance(it)
                 }
-                ProParam.WB, null -> Unit
+                ProParam.WB -> proWbKelvinStops.getOrNull(index)?.let {
+                    lastManualWbKelvin = it
+                    viewModel.setProWbKelvin(it)
+                }
+                ProParam.METERING, null -> Unit
+            }
+        }
+
+        portraitAperturePill.setOnClickListener { togglePortraitTab(PortraitTab.APERTURE) }
+        portraitBeautyPill.setOnClickListener { togglePortraitTab(PortraitTab.BEAUTY) }
+        portraitScaleRuler.onStepSelectedByUser = { index ->
+            viewModel.cameraSoundsUtils.playProGearSlide()
+            scheduleHidePortraitDrawer()
+            when (activePortraitTab) {
+                PortraitTab.APERTURE -> APERTURE_F_STOPS.getOrNull(index)?.let {
+                    viewModel.setPortraitAperture(it)
+                }
+
+                PortraitTab.BEAUTY -> viewModel.setPortraitBeautyLevel(index)
+                null -> Unit
             }
         }
 
@@ -736,8 +869,14 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             secondaryTopBarLayout.hideToTop()
             hideArcZoomSlider()
             if (activeProParam != null) {
+                handler.removeMessages(MSG_HIDE_PRO_DRAWER)
                 activeProParam = null
                 updateProPanel()
+            }
+            if (activePortraitTab != null) {
+                handler.removeMessages(MSG_HIDE_PORTRAIT_DRAWER)
+                activePortraitTab = null
+                updatePortraitPanel()
             }
         }
 
@@ -1028,8 +1167,15 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     }
 
                     activeProParam != null -> {
+                        handler.removeMessages(MSG_HIDE_PRO_DRAWER)
                         activeProParam = null
                         updateProPanel()
+                    }
+
+                    activePortraitTab != null -> {
+                        handler.removeMessages(MSG_HIDE_PORTRAIT_DRAWER)
+                        activePortraitTab = null
+                        updatePortraitPanel()
                     }
 
                     viewModel.isMoreGridVisible.value || viewModel.activeMoreSubMode.value != null -> {
@@ -1107,8 +1253,13 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     override fun onPause() {
         handler.removeMessages(MSG_SHUTTER_LONG_PRESS)
+        handler.removeMessages(MSG_NIGHT_COUNTDOWN_TICK)
+        handler.removeMessages(MSG_HIDE_NIGHT_HINT)
+        handler.removeMessages(MSG_HIDE_PRO_DRAWER)
+        handler.removeMessages(MSG_HIDE_PORTRAIT_DRAWER)
         shutterLongPressTriggered = false
         shutterButton.animatePressRelease()
+        stopNightCaptureUi()
         viewModel.stopBurstCapture()
         super.onPause()
     }
@@ -1202,6 +1353,14 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         launch {
             viewModel.cameraConfiguration.collectLatest { cameraConfiguration ->
+                val cameraId = cameraConfiguration.camera.cameraId
+                if (cameraId != lastManualCameraId) {
+                    lastManualCameraId = cameraId
+                    lastManualIso = null
+                    lastManualShutterNs = null
+                    lastManualFocusDist = null
+                    lastManualWbKelvin = null
+                }
                 bindCameraUseCases(cameraConfiguration)
             }
         }
@@ -1235,6 +1394,23 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         launch {
             viewModel.uiMode.collectLatest { uiMode ->
                 cameraModeSelectorLayout.setCurrentUiMode(uiMode)
+                if (uiMode == CameraUiMode.NIGHT) {
+                    if (!nightCaptureActive) {
+                        nightHintBanner.setText(R.string.night_hold_steady_preview)
+                        nightHintBanner.isVisible = true
+                        handler.removeMessages(MSG_HIDE_NIGHT_HINT)
+                        handler.sendEmptyMessageDelayed(MSG_HIDE_NIGHT_HINT, 2500L)
+                    }
+                } else {
+                    stopNightCaptureUi()
+                    handler.removeMessages(MSG_HIDE_NIGHT_HINT)
+                    nightHintBanner.isVisible = false
+                }
+                if (uiMode != CameraUiMode.PORTRAIT) {
+                    activePortraitTab = null
+                    handler.removeMessages(MSG_HIDE_PORTRAIT_DRAWER)
+                }
+                updatePortraitPanel()
             }
         }
 
@@ -1253,10 +1429,13 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     proControlsLayout.isVisible = false
                     activeProParam = null
                     proDrawerLayout.isVisible = false
+                    activePortraitTab = null
+                    portraitDrawerLayout.isVisible = false
                     hideArcZoomSlider()
                     focusOverlayView.hideImmediate()
                     viewModel.setAeAfLocked(false)
                 }
+                updatePortraitPanel()
                 updateLensSelectorVisibility()
             }
         }
@@ -1458,6 +1637,27 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
                 // Update camera mode selector
                 cameraModeSelectorLayout.setCameraState(cameraState)
+
+                if (cameraState == CameraState.TAKING_PHOTO &&
+                    viewModel.uiMode.value == CameraUiMode.NIGHT &&
+                    !viewModel.isBurstCapturing.value
+                ) {
+                    startNightCaptureUi()
+                } else if (cameraState != CameraState.TAKING_PHOTO && nightCaptureActive) {
+                    stopNightCaptureUi()
+                }
+                if (cameraState == CameraState.TAKING_PHOTO) {
+                    if (activeProParam != null) {
+                        handler.removeMessages(MSG_HIDE_PRO_DRAWER)
+                        activeProParam = null
+                        updateProPanel()
+                    }
+                    if (activePortraitTab != null) {
+                        handler.removeMessages(MSG_HIDE_PORTRAIT_DRAWER)
+                        activePortraitTab = null
+                        updatePortraitPanel()
+                    }
+                }
             }
         }
 
@@ -1928,6 +2128,15 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
                 viewModel.cameraConfiguration.replayCache.lastOrNull()?.let { config ->
                     applyCaptureRequestOptions(config, proControls)
+                }
+            }
+        }
+
+        launch {
+            viewModel.portraitEffects.collectLatest {
+                updatePortraitPanel()
+                viewModel.cameraConfiguration.replayCache.lastOrNull()?.let { config ->
+                    applyCaptureRequestOptions(config, viewModel.proControls.value)
                 }
             }
         }
@@ -2569,11 +2778,19 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 enableHighResolution = enableRemosaic,
                 extensionMode = (cameraConfiguration as? CameraConfiguration.Photo)?.extensionMode,
             )
+            .setHuaweiPortraitEffects(
+                enableHuaweiModes = viewModel.enableHuaweiCameraModes,
+                extensionMode = (cameraConfiguration as? CameraConfiguration.Photo)?.extensionMode,
+                portraitEffects = viewModel.portraitEffects.value,
+            )
             .setProControls(
                 proControls = proControls,
                 enableHuaweiModes = viewModel.enableHuaweiCameraModes,
             )
-            .setAeLock(viewModel.aeAfLocked.value && !aeAfMetering)
+            .setAeLock(
+                (viewModel.aeAfLocked.value && !aeAfMetering) ||
+                        (proControls.enabled && proControls.aeLocked)
+            )
 
         runCatching {
             camera2CameraControl.setCaptureRequestOptions(builder.build())
@@ -2652,8 +2869,14 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             return
         }
         if (activeProParam != null) {
+            handler.removeMessages(MSG_HIDE_PRO_DRAWER)
             activeProParam = null
             updateProPanel()
+        }
+        if (activePortraitTab != null) {
+            handler.removeMessages(MSG_HIDE_PORTRAIT_DRAWER)
+            activePortraitTab = null
+            updatePortraitPanel()
         }
         arcZoomView.animate().cancel()
         if (!arcZoomView.isVisible) {
@@ -2749,16 +2972,194 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
     }
 
+    private fun startNightCaptureUi() {
+        nightCaptureActive = true
+        nightCountdownRemainingMs = NIGHT_ESTIMATED_DURATION_MS
+        shutterButton.startNightProgress(NIGHT_ESTIMATED_DURATION_MS)
+        handler.removeMessages(MSG_HIDE_NIGHT_HINT)
+        nightHintBanner.setText(R.string.night_hold_steady_capturing)
+        nightHintBanner.isVisible = true
+        showBigCenterHud(
+            mainText = String.format(Locale.US, "%.1f", nightCountdownRemainingMs / 1000f),
+            suffixText = "s",
+            autoHideMs = 0L,
+        )
+        handler.removeMessages(MSG_NIGHT_COUNTDOWN_TICK)
+        handler.sendEmptyMessageDelayed(MSG_NIGHT_COUNTDOWN_TICK, 100L)
+    }
+
+    private fun stopNightCaptureUi() {
+        if (!nightCaptureActive) {
+            return
+        }
+        nightCaptureActive = false
+        handler.removeMessages(MSG_NIGHT_COUNTDOWN_TICK)
+        shutterButton.stopNightProgress()
+        nightHintBanner.isVisible = false
+        if (!viewModel.isBurstCapturing.value) {
+            hideBigCenterHud()
+        }
+    }
+
+    private fun scheduleHideProDrawer() {
+        handler.removeMessages(MSG_HIDE_PRO_DRAWER)
+        if (activeProParam != null) {
+            handler.sendEmptyMessageDelayed(MSG_HIDE_PRO_DRAWER, PRO_DRAWER_AUTO_HIDE_MS)
+        }
+    }
+
+    private fun scheduleHidePortraitDrawer() {
+        handler.removeMessages(MSG_HIDE_PORTRAIT_DRAWER)
+        if (activePortraitTab != null) {
+            handler.sendEmptyMessageDelayed(MSG_HIDE_PORTRAIT_DRAWER, PORTRAIT_DRAWER_AUTO_HIDE_MS)
+        }
+    }
+
+    private fun togglePortraitTab(tab: PortraitTab) {
+        hideArcZoomSlider()
+        activePortraitTab = if (activePortraitTab == tab) null else tab
+        if (activePortraitTab != null) {
+            scheduleHidePortraitDrawer()
+        } else {
+            handler.removeMessages(MSG_HIDE_PORTRAIT_DRAWER)
+        }
+        updatePortraitPanel()
+    }
+
+    private fun updatePortraitPanel() {
+        val visible = viewModel.uiMode.value == CameraUiMode.PORTRAIT &&
+                !viewModel.isMoreGridVisible.value
+        portraitEffectLayout.isVisible = visible
+        if (!visible) {
+            portraitDrawerLayout.isVisible = false
+            return
+        }
+
+        val effects = viewModel.portraitEffects.value
+        val accentColor = ContextCompat.getColor(this, R.color.yellow)
+        val fLabel = if (effects.apertureFStop >= 10f) {
+            "F ${effects.apertureFStop.roundToInt()}"
+        } else {
+            String.format(Locale.US, "F %.1f", effects.apertureFStop)
+        }
+        portraitAperturePill.text = fLabel
+        portraitAperturePill.isSelected = activePortraitTab == PortraitTab.APERTURE
+        portraitAperturePill.setTextColor(
+            if (activePortraitTab == PortraitTab.APERTURE) accentColor else Color.WHITE
+        )
+
+        val beautyTitle = getString(R.string.portrait_beauty_title)
+        portraitBeautyPill.text = if (effects.beautyLevel > 0) {
+            "$beautyTitle ${effects.beautyLevel}"
+        } else {
+            beautyTitle
+        }
+        portraitBeautyPill.isSelected = activePortraitTab == PortraitTab.BEAUTY
+        portraitBeautyPill.setTextColor(
+            if (activePortraitTab == PortraitTab.BEAUTY || effects.beautyLevel > 0) {
+                accentColor
+            } else {
+                Color.WHITE
+            }
+        )
+
+        val tab = activePortraitTab
+        if (tab == null) {
+            portraitDrawerLayout.isVisible = false
+            return
+        }
+
+        val rebuild = lastBuiltPortraitTab != tab
+        when (tab) {
+            PortraitTab.APERTURE -> {
+                portraitActiveValueText.text = fLabel
+                val idx = APERTURE_F_STOPS.indices.minByOrNull {
+                    abs(APERTURE_F_STOPS[it] - effects.apertureFStop)
+                } ?: 8
+                if (rebuild) {
+                    val steps = APERTURE_F_STOPS.map { f ->
+                        val text = if (f >= 10f) f.roundToInt().toString() else String.format(Locale.US, "%.1f", f)
+                        val major = if (f in MAJOR_APERTURE_F_STOPS) text else null
+                        ProScaleRulerView.Step(text, major)
+                    }
+                    portraitScaleRuler.setSteps(steps, idx)
+                } else {
+                    portraitScaleRuler.setSelectedIndex(idx)
+                }
+            }
+
+            PortraitTab.BEAUTY -> {
+                portraitActiveValueText.text = "$beautyTitle ${effects.beautyLevel}"
+                if (rebuild) {
+                    val steps = (0..10).map { level ->
+                        val major = if (level == 0 || level == 5 || level == 10) {
+                            level.toString()
+                        } else {
+                            null
+                        }
+                        ProScaleRulerView.Step(level.toString(), major)
+                    }
+                    portraitScaleRuler.setSteps(steps, effects.beautyLevel)
+                } else {
+                    portraitScaleRuler.setSelectedIndex(effects.beautyLevel)
+                }
+            }
+        }
+        lastBuiltPortraitTab = tab
+        portraitDrawerLayout.isVisible = true
+    }
+
     private fun toggleProParam(param: ProParam) {
         hideArcZoomSlider()
         activeProParam = if (activeProParam == param) null else param
+        if (activeProParam != null) {
+            scheduleHideProDrawer()
+        } else {
+            handler.removeMessages(MSG_HIDE_PRO_DRAWER)
+        }
         updateProPanel()
+    }
+
+    private fun rebuildProChipBar(
+        items: List<Pair<Int, String>>,
+        selectedId: Int,
+        onSelected: (Int) -> Unit,
+    ) {
+        val accentColor = ContextCompat.getColor(this, R.color.yellow)
+        proChipBar.removeAllViews()
+        for ((id, text) in items) {
+            val selected = id == selectedId
+            val chip = TextView(this).apply {
+                this.text = text
+                textSize = 11f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(if (selected) accentColor else Color.WHITE)
+                setBackgroundResource(R.drawable.bg_pro_auto_chip)
+                isSelected = selected
+                gravity = android.view.Gravity.CENTER
+                setPadding(12.px, 4.px, 12.px, 4.px)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    26.px,
+                ).apply {
+                    marginStart = 4.px
+                    marginEnd = 4.px
+                }
+                setOnClickListener {
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    scheduleHideProDrawer()
+                    onSelected(id)
+                }
+            }
+            proChipBar.addView(chip)
+        }
     }
 
     private fun updateProPanel() {
         val camera = viewModel.cameraConfiguration.replayCache.lastOrNull()?.camera
         val pro = viewModel.proControls.value
         if (camera == null || !pro.enabled) {
+            handler.removeMessages(MSG_HIDE_PRO_DRAWER)
             proDrawerLayout.isVisible = false
             return
         }
@@ -2773,16 +3174,32 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         val evStep = camera.exposureCompensationStep
         val evIndex = Int.mapToRange(evRange, currentEvLevel)
         val evText = formatEvValue(evIndex * evStep)
-        val evModified = !manualAe && evIndex != 0
+        val evModified = (!manualAe && evIndex != 0) || pro.aeLocked
 
+        val meteringText = when (pro.meteringMode) {
+            2 -> getString(R.string.pro_metering_center)
+            3 -> getString(R.string.pro_metering_spot)
+            else -> getString(R.string.pro_metering_matrix)
+        }
         val isoText = pro.iso?.toString() ?: auto
         val shutterText = pro.exposureTimeNs?.let { formatShutterSpeed(it) } ?: auto
-        val afText = pro.focusDistance?.let { formatFocusDistance(it, camera.minimumFocusDistance) } ?: auto
-        val wbText = formatAwbMode(pro.awbMode)
+        val afText = when (pro.afMode) {
+            1 -> getString(R.string.pro_af_s)
+            3 -> pro.focusDistance?.let { formatFocusDistance(it, camera.minimumFocusDistance) }
+                ?: getString(R.string.pro_af_mf)
+            else -> getString(R.string.pro_af_c)
+        }
+        val wbText = when {
+            pro.wbKelvin != null -> "${pro.wbKelvin}K"
+            pro.awbLocked -> "${formatAwbMode(pro.awbMode)} L"
+            else -> formatAwbMode(pro.awbMode)
+        }
 
+        proMeteringTab.isVisible = viewModel.enableHuaweiCameraModes
+        proMeteringValue.text = meteringText
         proIsoValue.text = isoText
         proShutterValue.text = shutterText
-        proEvValue.text = evText
+        proEvValue.text = if (pro.aeLocked) "$evText L" else evText
         proAfValue.text = afText
         proWbValue.text = wbText
 
@@ -2791,8 +3208,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         proIsoTab.alpha = if (camera.isoRange != null) 1f else 0.4f
         proShutterTab.isEnabled = camera.exposureTimeRange != null
         proShutterTab.alpha = if (camera.exposureTimeRange != null) 1f else 0.4f
-        proAfTab.isEnabled = camera.minimumFocusDistance > 0f
-        proAfTab.alpha = if (camera.minimumFocusDistance > 0f) 1f else 0.4f
+        proAfTab.isEnabled = camera.minimumFocusDistance > 0f || viewModel.enableHuaweiCameraModes
+        proAfTab.alpha = if (proAfTab.isEnabled) 1f else 0.4f
         proEvTab.isEnabled = evRange.endInclusive > evRange.start
 
         fun styleTab(
@@ -2808,11 +3225,12 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             indicator.isInvisible = !selected
         }
 
+        styleTab(ProParam.METERING, proMeteringTitle, proMeteringValue, proMeteringIndicator, pro.meteringMode != 0)
         styleTab(ProParam.ISO, proIsoTitle, proIsoValue, proIsoIndicator, pro.iso != null)
         styleTab(ProParam.SHUTTER, proShutterTitle, proShutterValue, proShutterIndicator, pro.exposureTimeNs != null)
         styleTab(ProParam.EV, proEvTitle, proEvValue, proEvIndicator, evModified)
-        styleTab(ProParam.AF, proAfTitle, proAfValue, proAfIndicator, pro.focusDistance != null)
-        styleTab(ProParam.WB, proWbTitle, proWbValue, proWbIndicator, pro.awbMode != null)
+        styleTab(ProParam.AF, proAfTitle, proAfValue, proAfIndicator, pro.afMode != 2)
+        styleTab(ProParam.WB, proWbTitle, proWbValue, proWbIndicator, pro.awbMode != null || pro.wbKelvin != null || pro.awbLocked)
 
         val param = activeProParam
         if (param == null) {
@@ -2822,12 +3240,31 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         val rebuildSteps = lastBuiltRulerParam != param || lastBuiltRulerCameraId != camera.cameraId
         when (param) {
+            ProParam.METERING -> {
+                proChipBar.isVisible = true
+                proScaleRuler.isVisible = false
+                proWbBar.isVisible = false
+                proAutoButton.isSelected = pro.meteringMode == 0
+                proActiveValueText.text = "M $meteringText"
+                rebuildProChipBar(
+                    items = listOf(
+                        0 to getString(R.string.pro_metering_matrix),
+                        2 to getString(R.string.pro_metering_center),
+                        3 to getString(R.string.pro_metering_spot),
+                    ),
+                    selectedId = pro.meteringMode,
+                ) { mode ->
+                    viewModel.setProMeteringMode(mode)
+                }
+            }
+
             ProParam.ISO -> {
                 val range = camera.isoRange
                 if (range == null) {
                     proDrawerLayout.isVisible = false
                     return
                 }
+                proChipBar.isVisible = false
                 proScaleRuler.isVisible = true
                 proWbBar.isVisible = false
                 proAutoButton.isSelected = pro.iso == null
@@ -2858,6 +3295,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     proDrawerLayout.isVisible = false
                     return
                 }
+                proChipBar.isVisible = false
                 proScaleRuler.isVisible = true
                 proWbBar.isVisible = false
                 proAutoButton.isSelected = pro.exposureTimeNs == null
@@ -2898,10 +3336,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     proDrawerLayout.isVisible = false
                     return
                 }
+                proChipBar.isVisible = false
                 proScaleRuler.isVisible = true
                 proWbBar.isVisible = false
                 proAutoButton.isSelected = evIndex == 0
-                proActiveValueText.text = "EV $evText"
+                proActiveValueText.text = if (pro.aeLocked) "EV $evText (LOCK)" else "EV $evText"
                 if (rebuildSteps) {
                     proEvIndices = (evRange.start..evRange.endInclusive).toList()
                     val steps = proEvIndices.map { i ->
@@ -2925,51 +3364,87 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
             ProParam.AF -> {
                 val minDist = camera.minimumFocusDistance
-                if (minDist <= 0f) {
-                    proDrawerLayout.isVisible = false
-                    return
-                }
-                proScaleRuler.isVisible = true
+                proChipBar.isVisible = true
                 proWbBar.isVisible = false
-                proAutoButton.isSelected = pro.focusDistance == null
-                proActiveValueText.text = if (pro.focusDistance != null) {
-                    "MF $afText"
-                } else {
-                    "AF $auto"
+                proAutoButton.isSelected = pro.afMode != 3
+                proActiveValueText.text = when (pro.afMode) {
+                    1 -> getString(R.string.pro_af_s)
+                    3 -> "MF $afText"
+                    else -> getString(R.string.pro_af_c)
                 }
-                if (rebuildSteps) {
-                    val count = 31
-                    proFocusStops = List(count) { i ->
-                        minDist * (i.toFloat() / (count - 1))
+                val afItems = buildList {
+                    add(1 to getString(R.string.pro_af_s))
+                    add(2 to getString(R.string.pro_af_c))
+                    if (minDist > 0f) {
+                        add(3 to getString(R.string.pro_af_mf))
                     }
-                    val steps = proFocusStops.mapIndexed { i, dist ->
-                        val label = formatFocusDistance(dist, minDist)
-                        val major = when (i) {
-                            0 -> "\u221E"
-                            10, 20 -> "%.1f".format(dist)
-                            count - 1 -> getString(R.string.pro_focus_macro)
-                            else -> null
+                }
+                rebuildProChipBar(afItems, pro.afMode) { selectedAfMode ->
+                    if (selectedAfMode == 3) {
+                        val initial = lastManualFocusDist ?: (minDist * 0.2f)
+                        viewModel.setProAfMode(3, initial)
+                    } else {
+                        viewModel.setProAfMode(selectedAfMode, null)
+                    }
+                }
+                val showRuler = pro.afMode == 3 && minDist > 0f
+                proScaleRuler.isVisible = showRuler
+                if (showRuler) {
+                    if (rebuildSteps || proFocusStops.isEmpty()) {
+                        val count = 31
+                        proFocusStops = List(count) { i ->
+                            minDist * (i.toFloat() / (count - 1))
                         }
-                        ProScaleRulerView.Step(label, major)
+                        val steps = proFocusStops.mapIndexed { i, dist ->
+                            val label = formatFocusDistance(dist, minDist)
+                            val major = when (i) {
+                                0 -> "\u221E"
+                                10, 20 -> "%.1f".format(dist)
+                                count - 1 -> getString(R.string.pro_focus_macro)
+                                else -> null
+                            }
+                            ProScaleRulerView.Step(label, major)
+                        }
+                        val idx = pro.focusDistance?.let { target ->
+                            proFocusStops.indices.minByOrNull { abs(proFocusStops[it] - target) } ?: 0
+                        } ?: 0
+                        proScaleRuler.setSteps(steps, idx)
+                    } else if (pro.focusDistance != null) {
+                        val idx = proFocusStops.indices.minByOrNull {
+                            abs(proFocusStops[it] - pro.focusDistance)
+                        } ?: 0
+                        proScaleRuler.setSelectedIndex(idx)
                     }
-                    val idx = pro.focusDistance?.let { target ->
-                        proFocusStops.indices.minByOrNull { abs(proFocusStops[it] - target) } ?: 0
-                    } ?: 0
-                    proScaleRuler.setSteps(steps, idx)
-                } else if (pro.focusDistance != null) {
-                    val idx = proFocusStops.indices.minByOrNull {
-                        abs(proFocusStops[it] - pro.focusDistance)
-                    } ?: 0
-                    proScaleRuler.setSelectedIndex(idx)
                 }
             }
 
             ProParam.WB -> {
-                proScaleRuler.isVisible = false
+                proChipBar.isVisible = false
                 proWbBar.isVisible = true
-                proAutoButton.isSelected = pro.awbMode == null
+                proAutoButton.isSelected = pro.awbMode == null && pro.wbKelvin == null
                 proActiveValueText.text = "WB $wbText"
-                rebuildProWbBar(camera.supportedAwbModes, pro.awbMode)
+                rebuildProWbBar(camera.supportedAwbModes, pro.awbMode, pro.wbKelvin)
+                val showKelvinRuler = viewModel.enableHuaweiCameraModes && pro.wbKelvin != null
+                proScaleRuler.isVisible = showKelvinRuler
+                if (showKelvinRuler) {
+                    val targetK = pro.wbKelvin ?: 5000
+                    val idx = proWbKelvinStops.indices.minByOrNull {
+                        abs(proWbKelvinStops[it] - targetK)
+                    } ?: 0
+                    if (rebuildSteps) {
+                        val steps = proWbKelvinStops.map { k ->
+                            val major = if (k % 1000 == 0 || k == proWbKelvinStops.first() || k == proWbKelvinStops.last()) {
+                                "${k}K"
+                            } else {
+                                null
+                            }
+                            ProScaleRulerView.Step("${k}K", major)
+                        }
+                        proScaleRuler.setSteps(steps, idx)
+                    } else {
+                        proScaleRuler.setSelectedIndex(idx)
+                    }
+                }
             }
         }
 
@@ -2978,7 +3453,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         proDrawerLayout.isVisible = true
     }
 
-    private fun rebuildProWbBar(supportedModes: List<Int>, currentAwbMode: Int?) {
+    private fun rebuildProWbBar(
+        supportedModes: List<Int>,
+        currentAwbMode: Int?,
+        currentWbKelvin: Int?,
+    ) {
         val accentColor = ContextCompat.getColor(this, R.color.yellow)
         val presets = listOf(
             Triple(null, R.drawable.ic_pro_wb_auto, R.string.pro_auto),
@@ -2995,8 +3474,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             val itemView = layoutInflater.inflate(R.layout.pro_wb_item, proWbBar, false)
             val icon = itemView.findViewById<ImageView>(R.id.proWbIcon)
             val label = itemView.findViewById<TextView>(R.id.proWbLabel)
-            val selected = currentAwbMode == mode ||
-                    (mode == null && currentAwbMode == CameraMetadata.CONTROL_AWB_MODE_AUTO)
+            val selected = currentWbKelvin == null && (currentAwbMode == mode ||
+                    (mode == null && currentAwbMode == CameraMetadata.CONTROL_AWB_MODE_AUTO))
             val tintColor = if (selected) accentColor else Color.WHITE
 
             icon.setImageResource(iconRes)
@@ -3005,7 +3484,29 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             label.setTextColor(tintColor)
 
             itemView.setOnClickListener {
+                scheduleHideProDrawer()
                 viewModel.setProAwbMode(mode)
+            }
+            proWbBar.addView(itemView)
+        }
+
+        if (viewModel.enableHuaweiCameraModes) {
+            val itemView = layoutInflater.inflate(R.layout.pro_wb_item, proWbBar, false)
+            val icon = itemView.findViewById<ImageView>(R.id.proWbIcon)
+            val label = itemView.findViewById<TextView>(R.id.proWbLabel)
+            val selected = currentWbKelvin != null
+            val tintColor = if (selected) accentColor else Color.WHITE
+
+            icon.setImageResource(R.drawable.ic_pro_wb_auto)
+            icon.imageTintList = ColorStateList.valueOf(tintColor)
+            label.text = if (currentWbKelvin != null) "${currentWbKelvin}K" else getString(R.string.pro_wb_kelvin)
+            label.setTextColor(tintColor)
+
+            itemView.setOnClickListener {
+                scheduleHideProDrawer()
+                val k = lastManualWbKelvin ?: 5000
+                lastBuiltRulerParam = null
+                viewModel.setProWbKelvin(k)
             }
             proWbBar.addView(itemView)
         }
@@ -3616,11 +4117,24 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         private const val MSG_ON_PINCH_TO_ZOOM = 3
         private const val MSG_SHUTTER_LONG_PRESS = 4
         private const val MSG_HIDE_BIG_HUD = 5
+        private const val MSG_HIDE_NIGHT_HINT = 6
+        private const val MSG_NIGHT_COUNTDOWN_TICK = 7
+        private const val MSG_HIDE_PRO_DRAWER = 8
+        private const val MSG_HIDE_PORTRAIT_DRAWER = 9
 
         private const val SHUTTER_LONG_PRESS_MS = 800L
         private const val ZOOM_SLIDER_AUTO_HIDE_MS = 1500L
         private const val ZOOM_HUD_HOLD_MS = 350L
+        private const val NIGHT_ESTIMATED_DURATION_MS = 3500L
+        private const val PRO_DRAWER_AUTO_HIDE_MS = 4000L
+        private const val PORTRAIT_DRAWER_AUTO_HIDE_MS = 3500L
         private val BURST_COUNT_FORMATTER = DecimalFormat("00")
+
+        private val APERTURE_F_STOPS = listOf(
+            0.95f, 1.2f, 1.4f, 2.0f, 2.4f, 2.8f, 3.2f, 3.5f,
+            4.0f, 4.5f, 5.6f, 6.3f, 7.1f, 8.0f, 11f, 13f, 16f,
+        )
+        private val MAJOR_APERTURE_F_STOPS = setOf(0.95f, 2.0f, 4.0f, 8.0f, 16f)
 
         // We need to return something small enough so as not to overwhelm Binder. 1MB is the
         // per-process limit across all transactions. Camera2 sets a max pixel count of 51200.

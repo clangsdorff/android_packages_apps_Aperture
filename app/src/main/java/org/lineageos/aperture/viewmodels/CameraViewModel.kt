@@ -89,6 +89,7 @@ import org.lineageos.aperture.models.IslandItem
 import org.lineageos.aperture.models.MoreModeItem
 import org.lineageos.aperture.models.NoiseReductionMode
 import org.lineageos.aperture.models.PhotoOutputFormat
+import org.lineageos.aperture.models.PortraitEffectsState
 import org.lineageos.aperture.models.ProControlsState
 import org.lineageos.aperture.models.Rotation
 import org.lineageos.aperture.models.ShadingMode
@@ -861,6 +862,9 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
 
     private val _proControls = MutableStateFlow(ProControlsState())
     val proControls = _proControls.asStateFlow()
+
+    private val _portraitEffects = MutableStateFlow(PortraitEffectsState())
+    val portraitEffects = _portraitEffects.asStateFlow()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val isProControlsAvailable = cameraConfiguration
@@ -1969,6 +1973,12 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         }
     }
 
+    fun setProMeteringMode(meteringMode: Int) {
+        if (_proControls.value.enabled) {
+            _proControls.value = _proControls.value.copy(meteringMode = meteringMode)
+        }
+    }
+
     fun setProIso(iso: Int?) {
         if (_proControls.value.enabled) {
             _proControls.value = _proControls.value.copy(iso = iso)
@@ -1979,6 +1989,45 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         if (_proControls.value.enabled) {
             _proControls.value = _proControls.value.copy(exposureTimeNs = exposureTimeNs)
         }
+    }
+
+    fun setProAfMode(afMode: Int, focusDistance: Float? = _proControls.value.focusDistance) {
+        if (_proControls.value.enabled) {
+            _proControls.value = _proControls.value.copy(
+                afMode = afMode,
+                focusDistance = if (afMode == 3) focusDistance else null,
+            )
+        }
+    }
+
+    fun setProWbKelvin(kelvin: Int?) {
+        if (_proControls.value.enabled) {
+            _proControls.value = _proControls.value.copy(
+                wbKelvin = kelvin,
+                awbMode = if (kelvin != null) null else _proControls.value.awbMode,
+                awbLocked = if (kelvin != null) false else _proControls.value.awbLocked,
+            )
+        }
+    }
+
+    fun toggleProAeLock() {
+        if (_proControls.value.enabled) {
+            _proControls.value = _proControls.value.copy(aeLocked = !_proControls.value.aeLocked)
+        }
+    }
+
+    fun toggleProAwbLock() {
+        if (_proControls.value.enabled) {
+            _proControls.value = _proControls.value.copy(awbLocked = !_proControls.value.awbLocked)
+        }
+    }
+
+    fun setPortraitAperture(fStop: Float) {
+        _portraitEffects.value = _portraitEffects.value.copy(apertureFStop = fStop)
+    }
+
+    fun setPortraitBeautyLevel(level: Int) {
+        _portraitEffects.value = _portraitEffects.value.copy(beautyLevel = level.coerceIn(0, 10))
     }
 
     fun cycleProAwbMode() {
@@ -2004,7 +2053,11 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     fun setProAwbMode(awbMode: Int?) {
         if (_proControls.value.enabled) {
             val resolved = if (awbMode == CameraMetadata.CONTROL_AWB_MODE_AUTO) null else awbMode
-            _proControls.value = _proControls.value.copy(awbMode = resolved)
+            _proControls.value = _proControls.value.copy(
+                awbMode = resolved,
+                wbKelvin = null,
+                awbLocked = if (resolved != null) false else _proControls.value.awbLocked,
+            )
         }
     }
 
@@ -2018,7 +2071,10 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
 
     fun setProFocusDistance(focusDistance: Float?) {
         if (_proControls.value.enabled) {
-            _proControls.value = _proControls.value.copy(focusDistance = focusDistance)
+            _proControls.value = _proControls.value.copy(
+                afMode = if (focusDistance != null) 3 else 2,
+                focusDistance = focusDistance,
+            )
         }
     }
 

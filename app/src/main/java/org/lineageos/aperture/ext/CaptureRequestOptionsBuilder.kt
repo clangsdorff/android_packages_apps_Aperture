@@ -17,6 +17,7 @@ import org.lineageos.aperture.models.EdgeMode
 import org.lineageos.aperture.models.FrameRate
 import org.lineageos.aperture.models.HotPixelMode
 import org.lineageos.aperture.models.NoiseReductionMode
+import org.lineageos.aperture.models.PortraitEffectsState
 import org.lineageos.aperture.models.ProControlsState
 import org.lineageos.aperture.models.ShadingMode
 import org.lineageos.aperture.models.VideoStabilizationMode
@@ -169,6 +170,30 @@ private val HUAWEI_PROFESSIONAL_MODE = CaptureRequest.Key(
     "com.huawei.capture.metadata.professionalMode",
     Byte::class.javaPrimitiveType!!,
 )
+private val HUAWEI_APERTURE_VALUE = CaptureRequest.Key(
+    "com.huawei.capture.metadata.apertureValue",
+    Int::class.javaPrimitiveType!!,
+)
+private val HUAWEI_FACE_BEAUTY_MODE = CaptureRequest.Key(
+    "com.huawei.capture.metadata.faceBeautyMode",
+    Byte::class.javaPrimitiveType!!,
+)
+private val HUAWEI_FACE_BEAUTY_LEVEL = CaptureRequest.Key(
+    "com.huawei.capture.metadata.faceBeautyLevel",
+    Int::class.javaPrimitiveType!!,
+)
+private val HUAWEI_METERING_MODE = CaptureRequest.Key(
+    "com.huawei.capture.metadata.meteringMode",
+    Byte::class.javaPrimitiveType!!,
+)
+private val HUAWEI_PROFESSIONAL_FOCUS_MODE = CaptureRequest.Key(
+    "com.huawei.capture.metadata.professionalFocusMode",
+    Byte::class.javaPrimitiveType!!,
+)
+private val HUAWEI_SENSOR_WB_VALUE = CaptureRequest.Key(
+    "com.huawei.capture.metadata.sensorWbValue",
+    Int::class.javaPrimitiveType!!,
+)
 
 @androidx.camera.camera2.interop.ExperimentalCamera2Interop
 fun CaptureRequestOptions.Builder.setHuaweiCameraModes(
@@ -224,6 +249,32 @@ fun CaptureRequestOptions.Builder.setAeLock(
 )
 
 @androidx.camera.camera2.interop.ExperimentalCamera2Interop
+fun CaptureRequestOptions.Builder.setHuaweiPortraitEffects(
+    enableHuaweiModes: Boolean,
+    extensionMode: Int?,
+    portraitEffects: PortraitEffectsState,
+): CaptureRequestOptions.Builder {
+    if (!enableHuaweiModes) {
+        return this
+    }
+    val isPortrait = extensionMode == ExtensionMode.BOKEH
+    setOrClearCaptureRequestOption(
+        HUAWEI_APERTURE_VALUE,
+        if (isPortrait) Math.round(portraitEffects.apertureFStop) else null,
+    )
+    val beautyOn = isPortrait && portraitEffects.beautyLevel > 0
+    setOrClearCaptureRequestOption(
+        HUAWEI_FACE_BEAUTY_MODE,
+        if (beautyOn) 1.toByte() else null,
+    )
+    setOrClearCaptureRequestOption(
+        HUAWEI_FACE_BEAUTY_LEVEL,
+        if (beautyOn) portraitEffects.beautyLevel else null,
+    )
+    return this
+}
+
+@androidx.camera.camera2.interop.ExperimentalCamera2Interop
 fun CaptureRequestOptions.Builder.setProControls(
     proControls: ProControlsState,
     enableHuaweiModes: Boolean,
@@ -236,22 +287,43 @@ fun CaptureRequestOptions.Builder.setProControls(
     setOrClearCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, if (manualAe) proControls.iso else null)
     setOrClearCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, if (manualAe) proControls.exposureTimeNs else null)
 
+    val resolvedAwb = if (proControls.enabled) {
+        if (proControls.wbKelvin != null) CameraMetadata.CONTROL_AWB_MODE_AUTO else proControls.awbMode
+    } else {
+        null
+    }
+    setOrClearCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, resolvedAwb)
     setOrClearCaptureRequestOption(
-        CaptureRequest.CONTROL_AWB_MODE,
-        if (proControls.enabled) proControls.awbMode else null,
+        CaptureRequest.CONTROL_AWB_LOCK,
+        if (proControls.enabled && proControls.awbLocked) true else null,
     )
 
-    val manualAf = proControls.enabled && proControls.focusDistance != null
-    setOrClearCaptureRequestOption(
-        CaptureRequest.CONTROL_AF_MODE,
-        if (manualAf) CameraMetadata.CONTROL_AF_MODE_OFF else null,
-    )
+    val manualAf = proControls.enabled && proControls.afMode == 3 && proControls.focusDistance != null
+    val afModeValue = when {
+        manualAf -> CameraMetadata.CONTROL_AF_MODE_OFF
+        proControls.enabled && proControls.afMode == 1 -> CameraMetadata.CONTROL_AF_MODE_AUTO
+        proControls.enabled && proControls.afMode == 2 -> CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+        else -> null
+    }
+    setOrClearCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, afModeValue)
     setOrClearCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, if (manualAf) proControls.focusDistance else null)
 
     if (enableHuaweiModes) {
         setOrClearCaptureRequestOption(
             HUAWEI_PROFESSIONAL_MODE,
             if (proControls.enabled) 1.toByte() else null,
+        )
+        setOrClearCaptureRequestOption(
+            HUAWEI_METERING_MODE,
+            if (proControls.enabled) proControls.meteringMode.toByte() else null,
+        )
+        setOrClearCaptureRequestOption(
+            HUAWEI_PROFESSIONAL_FOCUS_MODE,
+            if (proControls.enabled) proControls.afMode.toByte() else null,
+        )
+        setOrClearCaptureRequestOption(
+            HUAWEI_SENSOR_WB_VALUE,
+            if (proControls.enabled) (proControls.wbKelvin ?: 0) else null,
         )
     }
 

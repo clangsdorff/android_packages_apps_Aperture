@@ -14,10 +14,20 @@ import androidx.camera.video.Quality
  */
 data class ProControlsState(
     val enabled: Boolean = false,
+    val meteringMode: Int = 0,
     val iso: Int? = null,
     val exposureTimeNs: Long? = null,
-    val awbMode: Int? = null,
+    val afMode: Int = 2,
     val focusDistance: Float? = null,
+    val awbMode: Int? = null,
+    val wbKelvin: Int? = null,
+    val aeLocked: Boolean = false,
+    val awbLocked: Boolean = false,
+)
+
+data class PortraitEffectsState(
+    val apertureFStop: Float = 4.0f,
+    val beautyLevel: Int = 0,
 )
 
 /**

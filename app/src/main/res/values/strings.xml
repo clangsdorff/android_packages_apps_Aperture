@@ -256,6 +256,18 @@
     <!-- Force torch help -->
     <string name="force_torch_help">On photo mode, you can long press the flash button to switch into torch mode.</string>
     <string name="ae_af_lock_tips">Exposure and focus are locked.</string>
+    <string name="night_hold_steady_preview">Keep your device steady.</string>
+    <string name="night_hold_steady_capturing">Keep your device steady until the countdown ends.</string>
+    <string name="pro_metering" translatable="false">M</string>
+    <string name="pro_metering_matrix">MATRIX</string>
+    <string name="pro_metering_center">CENTER</string>
+    <string name="pro_metering_spot">SPOT</string>
+    <string name="pro_af_s" translatable="false">AF-S</string>
+    <string name="pro_af_c" translatable="false">AF-C</string>
+    <string name="pro_af_mf" translatable="false">MF</string>
+    <string name="pro_wb_kelvin" translatable="false">K</string>
+    <string name="portrait_aperture_title">Aperture</string>
+    <string name="portrait_beauty_title">Beauty</string>
 
     <!-- Camera modes -->
     <string name="camera_mode_night">Night</string>
