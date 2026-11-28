@@ -5,11 +5,14 @@
 
 package org.lineageos.aperture.ui.views
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.icu.text.DecimalFormat
 import android.icu.text.DecimalFormatSymbols
 import android.util.AttributeSet
 import android.view.LayoutInflater
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.widget.Button
 import androidx.appcompat.widget.LinearLayoutCompat
 import androidx.core.view.children
@@ -21,16 +24,20 @@ import org.lineageos.aperture.models.Camera
 import org.lineageos.aperture.models.CameraState
 import org.lineageos.aperture.models.Rotation
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class LensSelectorLayout @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 ) : LinearLayoutCompat(context, attrs, defStyleAttr) {
     private val layoutInflater by lazy { context.getSystemService(LayoutInflater::class.java) }
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
 
     private lateinit var activeCamera: Camera
 
     private var usesLogicalZoomRatio = false
     private var currentZoomRatio = 1.0f
+    private var zoomDragEnabled = true
 
     private val buttonToApproximateZoomRatio = mutableMapOf<Button, Float>()
 
@@ -38,10 +45,95 @@ class LensSelectorLayout @JvmOverloads constructor(
     private val buttonToZoomRatio = mutableMapOf<Button, Float>()
 
     private var screenRotation = Rotation.ROTATION_0
+    private var downX = 0f
+    private var lastX = 0f
+    private var draggingZoom = false
 
     var onCameraChangeCallback: (camera: Camera) -> Unit = {}
     var onZoomRatioChangeCallback: (zoomRatio: Float) -> Unit = {}
-    var onResetZoomRatioCallback: () -> Unit = {}
+    var onActiveZoomTapCallback: () -> Unit = {}
+    var onZoomDragStartCallback: () -> Unit = {}
+    var onZoomDragMoveCallback: (dxPx: Float) -> Unit = {}
+    var onZoomDragEndCallback: () -> Unit = {}
+
+    fun setZoomDragEnabled(enabled: Boolean) {
+        zoomDragEnabled = enabled
+    }
+
+    fun getDisplayZoomMultiplier(): Float = if (!::activeCamera.isInitialized || usesLogicalZoomRatio) {
+        1f
+    } else {
+        activeCamera.intrinsicZoomRatio.coerceAtLeast(0.1f)
+    }
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        if (!zoomDragEnabled) {
+            return super.onInterceptTouchEvent(ev)
+        }
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = ev.x
+                lastX = ev.x
+                draggingZoom = false
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                if (!draggingZoom && abs(ev.x - downX) > touchSlop) {
+                    draggingZoom = true
+                    lastX = ev.x
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    onZoomDragStartCallback()
+                    return true
+                }
+            }
+
+            MotionEvent.ACTION_UP,
+            MotionEvent.ACTION_CANCEL -> {
+                draggingZoom = false
+            }
+        }
+        return super.onInterceptTouchEvent(ev)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!zoomDragEnabled) {
+            return super.onTouchEvent(event)
+        }
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                lastX = event.x
+                draggingZoom = false
+                return true
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                if (!draggingZoom && abs(event.x - downX) > touchSlop) {
+                    draggingZoom = true
+                    lastX = event.x
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    onZoomDragStartCallback()
+                }
+                if (draggingZoom) {
+                    val dx = event.x - lastX
+                    lastX = event.x
+                    onZoomDragMoveCallback(dx)
+                    return true
+                }
+            }
+
+            MotionEvent.ACTION_UP,
+            MotionEvent.ACTION_CANCEL -> {
+                if (draggingZoom) {
+                    draggingZoom = false
+                    onZoomDragEndCallback()
+                    return true
+                }
+            }
+        }
+        return super.onTouchEvent(event)
+    }
 
     fun setCamera(activeCamera: Camera, availableCameras: Collection<Camera>) {
         this.activeCamera = activeCamera
@@ -61,7 +153,7 @@ class LensSelectorLayout @JvmOverloads constructor(
                         if (!isSelected) {
                             buttonToZoomRatio[it]?.let(onZoomRatioChangeCallback)
                         } else {
-                            onResetZoomRatioCallback()
+                            onActiveZoomTapCallback()
                         }
                     }
                     text = formatZoomRatio(approximateZoomRatio)
@@ -78,7 +170,7 @@ class LensSelectorLayout @JvmOverloads constructor(
                         if (!isSelected) {
                             buttonToCamera[it]?.let(onCameraChangeCallback)
                         } else {
-                            onResetZoomRatioCallback()
+                            onActiveZoomTapCallback()
                         }
                     }
                     text = formatZoomRatio(camera.intrinsicZoomRatio)
@@ -117,8 +209,8 @@ class LensSelectorLayout @JvmOverloads constructor(
     private fun inflateButton(): Button {
         val button = layoutInflater.inflate(R.layout.lens_selector_button, this, false) as Button
         return button.apply {
-            layoutParams = LayoutParams(32.px, 32.px).apply {
-                setMargins(5)
+            layoutParams = LayoutParams(36.px, 36.px).apply {
+                setMargins(5.px)
             }
         }
     }
@@ -155,21 +247,35 @@ class LensSelectorLayout @JvmOverloads constructor(
     @Suppress("SetTextI18n")
     private fun updateButtonAttributes(button: Button, currentCamera: Boolean) {
         button.isSelected = currentCamera
-        val formattedZoomRatio = formatZoomRatio(buttonToApproximateZoomRatio[button]!!)
+        val baseZoom = buttonToApproximateZoomRatio[button] ?: 1f
         button.text = if (currentCamera) {
-            "${formattedZoomRatio}×"
+            val displayedZoom = if (usesLogicalZoomRatio) {
+                currentZoomRatio
+            } else {
+                baseZoom * currentZoomRatio
+            }
+            "${formatZoomRatio(displayedZoom)}x"
         } else {
-            formattedZoomRatio
+            formatZoomRatio(baseZoom)
+        }
+        val sizePx = if (currentCamera) 36.px else 30.px
+        val lp = button.layoutParams
+        if (lp != null && (lp.width != sizePx || lp.height != sizePx)) {
+            lp.width = sizePx
+            lp.height = sizePx
+            button.layoutParams = lp
         }
         button.rotation = screenRotation.compensationValue.toFloat()
     }
 
-    private fun formatZoomRatio(zoomRatio: Float): String =
-        if (zoomRatio < 1f) {
-            ZOOM_RATIO_FORMATTER_SUB_ONE.format(zoomRatio)
+    private fun formatZoomRatio(zoomRatio: Float): String {
+        val rounded = (zoomRatio * 10f).roundToInt() / 10f
+        return if (rounded < 1f) {
+            ZOOM_RATIO_FORMATTER_SUB_ONE.format(rounded)
         } else {
-            ZOOM_RATIO_FORMATTER.format(zoomRatio)
+            ZOOM_RATIO_FORMATTER.format(rounded)
         }
+    }
 
     companion object {
         private val DECIMAL_FORMAT_SYMBOLS = DecimalFormatSymbols(Locale.US)

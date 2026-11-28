@@ -362,19 +362,14 @@
         app:trackColorGradientEnd="#242424"
         app:trackColorGradientStart="#8d9299" />
 
-    <org.lineageos.aperture.ui.views.HorizontalSlider
-        android:id="@+id/zoomLevel"
-        android:layout_width="250dp"
-        android:layout_height="32dp"
-        android:layout_marginBottom="8dp"
+    <org.lineageos.aperture.ui.views.ArcZoomView
+        android:id="@+id/arcZoomView"
+        android:layout_width="0dp"
+        android:layout_height="112dp"
         android:visibility="gone"
         app:layout_constraintBottom_toTopOf="@+id/bottomControlsContainer"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:thumbColor="@android:color/white"
-        app:thumbTextColor="@android:color/black"
-        app:thumbTextSize="10dp"
-        app:trackColor="#7FCCCCCC" />
+        app:layout_constraintStart_toStartOf="parent" />
 
     <LinearLayout
         android:id="@+id/proControlsLayout"
@@ -463,7 +458,8 @@
             android:id="@+id/lensSelectorLayout"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="4dp"
+            android:layout_marginBottom="6dp"
+            android:gravity="center_vertical"
             android:orientation="horizontal" />
 
         <org.lineageos.aperture.ui.views.CameraModeSelectorLayout
