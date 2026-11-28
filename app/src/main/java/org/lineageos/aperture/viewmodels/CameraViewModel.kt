@@ -76,6 +76,7 @@ import org.lineageos.aperture.models.CameraConfiguration
 import org.lineageos.aperture.models.CameraFacing
 import org.lineageos.aperture.models.CameraMode
 import org.lineageos.aperture.models.CameraState
+import org.lineageos.aperture.models.CameraUiMode
 import org.lineageos.aperture.models.ColorCorrectionAberrationMode
 import org.lineageos.aperture.models.DistortionCorrectionMode
 import org.lineageos.aperture.models.EdgeMode
@@ -85,6 +86,7 @@ import org.lineageos.aperture.models.GridMode
 import org.lineageos.aperture.models.HardwareKey
 import org.lineageos.aperture.models.HotPixelMode
 import org.lineageos.aperture.models.IslandItem
+import org.lineageos.aperture.models.MoreModeItem
 import org.lineageos.aperture.models.NoiseReductionMode
 import org.lineageos.aperture.models.PhotoOutputFormat
 import org.lineageos.aperture.models.ProControlsState
@@ -261,6 +263,96 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
             initialValue = CameraMode.entries.filter { it != CameraMode.MACRO },
+        )
+
+    private val _uiMode = MutableStateFlow(CameraUiMode.PHOTO)
+    val uiMode = _uiMode.asStateFlow()
+
+    private val _activeMoreSubMode = MutableStateFlow<MoreModeItem?>(null)
+    val activeMoreSubMode = _activeMoreSubMode.asStateFlow()
+
+    private val _isMoreGridVisible = MutableStateFlow(false)
+    val isMoreGridVisible = _isMoreGridVisible.asStateFlow()
+
+    private val _photoHdrEnabled = MutableStateFlow(
+        preferencesRepository.photoEffect.value == ExtensionMode.HDR
+    )
+
+    val availableUiModes = cameraRepository.cameras
+        .map { cameras ->
+            buildList {
+                val photoCameras = cameras.filter { it.supportsCameraMode(CameraMode.PHOTO) }
+                if (photoCameras.any { it.supportsExtensionMode(ExtensionMode.NIGHT) }) {
+                    add(CameraUiMode.NIGHT)
+                }
+                if (photoCameras.any { it.supportsExtensionMode(ExtensionMode.BOKEH) }) {
+                    add(CameraUiMode.PORTRAIT)
+                }
+                if (photoCameras.isNotEmpty()) {
+                    add(CameraUiMode.PHOTO)
+                }
+                if (cameras.any { it.supportsCameraMode(CameraMode.VIDEO) }) {
+                    add(CameraUiMode.VIDEO)
+                }
+                if (photoCameras.any {
+                        overlaysRepository.enableHuaweiCameraModes || it.supportsManualControls
+                    }
+                ) {
+                    add(CameraUiMode.PRO)
+                }
+                add(CameraUiMode.MORE)
+            }
+        }
+        .flowOn(Dispatchers.IO)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = listOf(CameraUiMode.PHOTO, CameraUiMode.VIDEO, CameraUiMode.MORE),
+        )
+
+    val availableMoreItems = combine(
+        cameraRepository.cameras,
+        inSingleCaptureMode,
+    ) { cameras, singleCapture ->
+        buildList {
+            if (overlaysRepository.enableHighResolution &&
+                !singleCapture &&
+                cameras.any { it.supportsCameraMode(CameraMode.PHOTO) && it.supportsHighResolution }
+            ) {
+                add(MoreModeItem.HIGH_RES)
+            }
+            if (cameras.any { it.supportsCameraMode(CameraMode.MACRO) }) {
+                add(MoreModeItem.MACRO)
+            }
+            if (cameras.any { it.supportsCameraMode(CameraMode.QR) }) {
+                add(MoreModeItem.QR)
+            }
+            if (cameras.any {
+                    it.supportsCameraMode(CameraMode.PHOTO) &&
+                        it.supportsExtensionMode(ExtensionMode.HDR)
+                }
+            ) {
+                add(MoreModeItem.HDR)
+            }
+        }
+    }
+        .flowOn(Dispatchers.IO)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = listOf(MoreModeItem.QR),
+        )
+
+    val highResolutionMegapixels = cameraRepository.cameras
+        .map { cameras ->
+            cameras.filter { it.supportsCameraMode(CameraMode.PHOTO) && it.supportsHighResolution }
+                .maxOfOrNull { it.highResolutionMegapixels } ?: 0
+        }
+        .flowOn(Dispatchers.IO)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(),
+            initialValue = 0,
         )
 
     /**
@@ -737,10 +829,12 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     @androidx.annotation.OptIn(ExperimentalZeroShutterLag::class)
     val isHdrToggleAvailable = combine(
         cameraConfiguration,
-        cameraMode,
+        uiMode,
+        activeMoreSubMode,
         photoCaptureMode,
-    ) { cameraConfiguration, cameraMode, photoCaptureMode ->
-        cameraMode == CameraMode.PHOTO &&
+    ) { cameraConfiguration, uiMode, activeMoreSubMode, photoCaptureMode ->
+        uiMode == CameraUiMode.PHOTO &&
+                activeMoreSubMode == null &&
                 photoCaptureMode != ImageCapture.CAPTURE_MODE_ZERO_SHUTTER_LAG &&
                 cameraConfiguration.camera.supportsExtensionMode(ExtensionMode.HDR)
     }
@@ -1092,8 +1186,51 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         )
 
         _cameraConfiguration.value = cameraConfiguration
+        syncUiModeFromConfiguration(cameraConfiguration)
 
         return true
+    }
+
+    private fun syncUiModeFromConfiguration(cameraConfiguration: CameraConfiguration) {
+        _isMoreGridVisible.value = false
+        when (cameraConfiguration) {
+            is CameraConfiguration.Video -> {
+                _uiMode.value = CameraUiMode.VIDEO
+                _activeMoreSubMode.value = null
+            }
+
+            is CameraConfiguration.Qr -> {
+                _uiMode.value = CameraUiMode.MORE
+                _activeMoreSubMode.value = MoreModeItem.QR
+            }
+
+            is CameraConfiguration.Photo -> when {
+                cameraConfiguration.cameraMode == CameraMode.MACRO -> {
+                    _uiMode.value = CameraUiMode.MORE
+                    _activeMoreSubMode.value = MoreModeItem.MACRO
+                }
+
+                cameraConfiguration.enableHighResolution -> {
+                    _uiMode.value = CameraUiMode.MORE
+                    _activeMoreSubMode.value = MoreModeItem.HIGH_RES
+                }
+
+                cameraConfiguration.extensionMode == ExtensionMode.NIGHT -> {
+                    _uiMode.value = CameraUiMode.NIGHT
+                    _activeMoreSubMode.value = null
+                }
+
+                cameraConfiguration.extensionMode == ExtensionMode.BOKEH -> {
+                    _uiMode.value = CameraUiMode.PORTRAIT
+                    _activeMoreSubMode.value = null
+                }
+
+                else -> {
+                    _uiMode.value = CameraUiMode.PHOTO
+                    _activeMoreSubMode.value = null
+                }
+            }
+        }
     }
 
     /**
@@ -1401,11 +1538,169 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     fun previousCameraMode() =
         availableCameraModes.value.previous(cameraMode.value)?.let { setCameraMode(it) }
 
-    /**
-     * Switch to the next camera mode.
-     */
     fun nextCameraMode() =
         availableCameraModes.value.next(cameraMode.value)?.let { setCameraMode(it) }
+
+    fun selectUiMode(mode: CameraUiMode) {
+        if (cameraState.value != CameraState.IDLE || inSingleCaptureMode.value) {
+            return
+        }
+        if (mode !in availableUiModes.value) {
+            return
+        }
+
+        if (mode == CameraUiMode.MORE) {
+            _uiMode.value = CameraUiMode.MORE
+            _isMoreGridVisible.value = true
+            return
+        }
+
+        _isMoreGridVisible.value = false
+        _activeMoreSubMode.value = null
+        _uiMode.value = mode
+
+        when (mode) {
+            CameraUiMode.NIGHT -> {
+                _proControls.value = ProControlsState(enabled = false)
+                applyPhotoUiMode(extensionMode = ExtensionMode.NIGHT, enableHighRes = false)
+            }
+
+            CameraUiMode.PORTRAIT -> {
+                _proControls.value = ProControlsState(enabled = false)
+                applyPhotoUiMode(extensionMode = ExtensionMode.BOKEH, enableHighRes = false)
+            }
+
+            CameraUiMode.PHOTO -> {
+                _proControls.value = ProControlsState(enabled = false)
+                val ext = if (_photoHdrEnabled.value) ExtensionMode.HDR else ExtensionMode.NONE
+                applyPhotoUiMode(extensionMode = ext, enableHighRes = false)
+            }
+
+            CameraUiMode.VIDEO -> {
+                _proControls.value = ProControlsState(enabled = false)
+                setCameraMode(CameraMode.VIDEO)
+            }
+
+            CameraUiMode.PRO -> {
+                applyPhotoUiMode(
+                    extensionMode = ExtensionMode.NONE,
+                    enableHighRes = false,
+                    enablePro = true,
+                )
+            }
+
+            CameraUiMode.MORE -> Unit
+        }
+    }
+
+    fun selectMoreItem(item: MoreModeItem) {
+        if (cameraState.value != CameraState.IDLE || inSingleCaptureMode.value) {
+            return
+        }
+        _isMoreGridVisible.value = false
+
+        when (item) {
+            MoreModeItem.HIGH_RES -> {
+                _uiMode.value = CameraUiMode.MORE
+                _activeMoreSubMode.value = MoreModeItem.HIGH_RES
+                _proControls.value = ProControlsState(enabled = false)
+                applyPhotoUiMode(
+                    extensionMode = ExtensionMode.NONE,
+                    enableHighRes = true,
+                    requireHighResCamera = true,
+                )
+            }
+
+            MoreModeItem.MACRO -> {
+                _uiMode.value = CameraUiMode.MORE
+                _activeMoreSubMode.value = MoreModeItem.MACRO
+                _proControls.value = ProControlsState(enabled = false)
+                setCameraMode(CameraMode.MACRO)
+            }
+
+            MoreModeItem.QR -> {
+                _uiMode.value = CameraUiMode.MORE
+                _activeMoreSubMode.value = MoreModeItem.QR
+                _proControls.value = ProControlsState(enabled = false)
+                setCameraMode(CameraMode.QR)
+            }
+
+            MoreModeItem.HDR -> {
+                _photoHdrEnabled.value = true
+                selectUiMode(CameraUiMode.PHOTO)
+            }
+        }
+    }
+
+    fun exitMoreSubMode() {
+        selectUiMode(CameraUiMode.PHOTO)
+    }
+
+    fun previousUiMode() {
+        if (inSingleCaptureMode.value) {
+            return
+        }
+        val modes = availableUiModes.value
+        val idx = modes.indexOf(_uiMode.value)
+        if (idx > 0) {
+            selectUiMode(modes[idx - 1])
+        }
+    }
+
+    fun nextUiMode() {
+        if (inSingleCaptureMode.value) {
+            return
+        }
+        val modes = availableUiModes.value
+        val idx = modes.indexOf(_uiMode.value)
+        if (idx in 0 until modes.lastIndex) {
+            selectUiMode(modes[idx + 1])
+        }
+    }
+
+    private fun applyPhotoUiMode(
+        extensionMode: Int,
+        enableHighRes: Boolean,
+        enablePro: Boolean = false,
+        requireHighResCamera: Boolean = false,
+    ) = viewModelScope.launch {
+        val current = _cameraConfiguration.value ?: return@launch
+        val cameras = cameraRepository.cameras.first()
+
+        val targetCamera = if (requireHighResCamera) {
+            current.camera.takeIf {
+                it.supportsCameraMode(CameraMode.PHOTO) && supportsPhotoHighResolution(it)
+            } ?: cameras.firstOrNull {
+                it.supportsCameraMode(CameraMode.PHOTO) && supportsPhotoHighResolution(it)
+            } ?: return@launch
+        } else {
+            current.camera.takeIf {
+                it.supportsCameraMode(CameraMode.PHOTO)
+            } ?: getSuitableCamera(CameraMode.PHOTO, current.camera.cameraFacing) ?: return@launch
+        }
+
+        val resolvedExtension = extensionMode.takeIf {
+            targetCamera.supportsExtensionMode(it)
+        } ?: ExtensionMode.NONE
+
+        preferencesRepository.lastCameraMode.value = CameraMode.PHOTO
+        preferencesRepository.photoHighResolution.value = enableHighRes
+        preferencesRepository.photoEffect.value = resolvedExtension
+
+        val updated = updateConfiguration<CameraConfiguration> {
+            createInitialCameraConfiguration(
+                camera = targetCamera,
+                cameraMode = CameraMode.PHOTO,
+            )
+        }
+        if (updated) {
+            _proControls.value = if (enablePro) {
+                _proControls.value.copy(enabled = true)
+            } else {
+                ProControlsState(enabled = false)
+            }
+        }
+    }
 
     /**
      * Cycle flash mode
@@ -1509,12 +1804,14 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                 return@updateConfiguration cameraConfiguration
             }
 
-            val extensionMode = if (cameraConfiguration.extensionMode == ExtensionMode.HDR) {
-                ExtensionMode.NONE
-            } else {
+            val enableHdr = cameraConfiguration.extensionMode != ExtensionMode.HDR
+            val extensionMode = if (enableHdr) {
                 ExtensionMode.HDR
+            } else {
+                ExtensionMode.NONE
             }
 
+            _photoHdrEnabled.value = enableHdr
             preferencesRepository.photoEffect.value = extensionMode
 
             cameraConfiguration.copy(
@@ -1526,11 +1823,10 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         if (!isProControlsAvailable.value) {
             return
         }
-        val current = _proControls.value
-        _proControls.value = if (current.enabled) {
-            ProControlsState(enabled = false)
+        if (_uiMode.value == CameraUiMode.PRO) {
+            selectUiMode(CameraUiMode.PHOTO)
         } else {
-            current.copy(enabled = true)
+            selectUiMode(CameraUiMode.PRO)
         }
     }
 
@@ -1581,16 +1877,14 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     /**
      * Toggle high resolution photos.
      */
-    fun togglePhotoHighResolution() =
-        updateConfiguration<CameraConfiguration.Photo> { cameraConfiguration ->
-            preferencesRepository.photoHighResolution.value =
-                !cameraConfiguration.enableHighResolution
-
-            createInitialCameraConfiguration(
-                camera = cameraConfiguration.camera,
-                cameraMode = cameraConfiguration.cameraMode,
-            )
+    fun togglePhotoHighResolution() {
+        val current = _cameraConfiguration.value as? CameraConfiguration.Photo ?: return
+        if (current.enableHighResolution) {
+            selectUiMode(CameraUiMode.PHOTO)
+        } else {
+            selectMoreItem(MoreModeItem.HIGH_RES)
         }
+    }
 
     /**
      * Cycle the photo aspect ratio.
@@ -1894,9 +2188,13 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                 else -> PhotoOutputFormat.JPEG
             }
 
+            val resolvedExtensionMode = preferencesRepository.photoEffect.value.takeIf {
+                camera.supportsExtensionMode(it)
+            } ?: ExtensionMode.NONE
+
             CameraConfiguration.Photo(
                 camera = camera,
-                extensionMode = preferencesRepository.photoEffect.value,
+                extensionMode = resolvedExtensionMode,
                 camera2Options = buildPhotoCamera2Options(camera, photoCaptureMode),
                 photoCaptureMode = photoCaptureMode,
                 photoAspectRatio = when (enableHighResolution) {

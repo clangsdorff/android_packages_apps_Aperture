@@ -175,8 +175,13 @@
     <string name="thermal_status_emergency">Acil düzeyde ısınma, uygulama şimdi kapanacak.</string>
     <string name="thermal_status_shutdown">Güç kesme düzeyinde ısınma, cihaz kapanacak.</string>
     <string name="force_torch_help">Fotoğraf modundayken flaş tuşuna uzun basarak el feneri moduna geçiş yapabilirsiniz.</string>
+    <string name="camera_mode_night">Gece</string>
+    <string name="camera_mode_portrait">Portre</string>
     <string name="camera_mode_photo">Fotoğraf</string>
     <string name="camera_mode_video">Video</string>
+    <string name="camera_mode_pro">Pro</string>
+    <string name="camera_mode_more">Diğer</string>
+    <string name="camera_mode_high_res">Yüksek çözünürlük</string>
     <string name="camera_mode_qr">Tara</string>
     <string name="camera_mode_macro">Makro</string>
     <string name="pro_mode">PRO</string>
