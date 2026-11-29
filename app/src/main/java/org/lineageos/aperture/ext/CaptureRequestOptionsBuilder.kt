@@ -200,6 +200,7 @@ fun CaptureRequestOptions.Builder.setHuaweiCameraModes(
     enableHuaweiModes: Boolean,
     enableHighResolution: Boolean,
     extensionMode: Int?,
+    superNight: Boolean = false,
 ): CaptureRequestOptions.Builder {
     if (!enableHuaweiModes) {
         return this
@@ -211,7 +212,7 @@ fun CaptureRequestOptions.Builder.setHuaweiCameraModes(
     )
     setOrClearCaptureRequestOption(
         HUAWEI_DARK_RAIDER_MODE,
-        if (extensionMode == ExtensionMode.NIGHT) 1.toByte() else null,
+        if (extensionMode == ExtensionMode.NIGHT && !superNight) 1.toByte() else null,
     )
     setOrClearCaptureRequestOption(
         HUAWEI_SMART_HDR_MODE,
@@ -227,7 +228,7 @@ fun CaptureRequestOptions.Builder.setHuaweiCameraModes(
     )
 
     val sceneMode = when (extensionMode) {
-        ExtensionMode.NIGHT -> CameraMetadata.CONTROL_SCENE_MODE_NIGHT
+        ExtensionMode.NIGHT -> if (superNight) null else CameraMetadata.CONTROL_SCENE_MODE_NIGHT
         ExtensionMode.HDR -> CameraMetadata.CONTROL_SCENE_MODE_HDR
         else -> null
     }

@@ -29,6 +29,7 @@ import androidx.core.util.toClosedRange
 import androidx.lifecycle.asFlow
 import org.lineageos.aperture.ext.getSupportedModes
 import org.lineageos.aperture.repositories.OverlaysRepository
+import org.lineageos.aperture.utils.HuaweiSuperNight
 import java.util.SortedMap
 import kotlin.reflect.safeCast
 
@@ -168,6 +169,15 @@ class Camera private constructor(
 
     val supportsManualControls: Boolean = !isMacro &&
             (isoRange != null || exposureTimeRange != null || minimumFocusDistance > 0f || supportedAwbModes.size > 1)
+
+    val sensorOrientation: Int = camera2CameraInfo.getCameraCharacteristic(
+        CameraCharacteristics.SENSOR_ORIENTATION
+    ) ?: 0
+
+    val supportsHuaweiSuperNight: Boolean = cameraFacing == CameraFacing.BACK &&
+            camera2CameraInfo.getCameraCharacteristic(
+                HuaweiSuperNight.AVAILABLE_EXPOSURE_VALUES
+            ) != null
 
     val highResolutionMegapixels = highResolutionJpegSizes.maxOfOrNull { it.megapixels() } ?: 0
 

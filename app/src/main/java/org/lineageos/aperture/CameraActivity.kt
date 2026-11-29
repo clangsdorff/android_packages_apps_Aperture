@@ -162,8 +162,10 @@ import org.lineageos.aperture.ui.views.SwipeableLinearLayout
 import org.lineageos.aperture.ui.views.VerticalSlider
 import org.lineageos.aperture.utils.ExifUtils
 import org.lineageos.aperture.utils.GoogleLensUtils
+import org.lineageos.aperture.utils.HuaweiSuperNight
 import org.lineageos.aperture.utils.PermissionsManager
 import org.lineageos.aperture.utils.ShortcutsUtils
+import org.lineageos.aperture.utils.setSuperNightStage
 import org.lineageos.aperture.viewmodels.CameraViewModel
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
@@ -2141,6 +2143,24 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
 
         launch {
+            viewModel.superNightStage.collectLatest {
+                viewModel.cameraConfiguration.replayCache.lastOrNull()?.let { config ->
+                    if (viewModel.usesHuaweiSuperNight(config)) {
+                        applyCaptureRequestOptions(config, viewModel.proControls.value)
+                    }
+                }
+            }
+        }
+
+        launch {
+            viewModel.superNightExposureMs.collectLatest { exposureMs ->
+                if (exposureMs != null && exposureMs > 0L && nightCaptureActive) {
+                    startNightCaptureUi(exposureMs)
+                }
+            }
+        }
+
+        launch {
             viewModel.videoQuality.collectLatest { videoQuality ->
                 // Update secondary bar buttons
                 videoQualityButton.setCompoundDrawablesWithIntrinsicBounds(
@@ -2698,7 +2718,12 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         // Get the camera selector
         val cameraSelector = viewModel.getExtensionEnabledCameraSelector(
             cameraConfiguration.camera, cameraConfiguration.extensionMode
-        )
+        ).let {
+            when (viewModel.usesHuaweiSuperNight(cameraConfiguration)) {
+                true -> HuaweiSuperNight.getCameraSelector(it)
+                false -> it
+            }
+        }
 
         // Workaround: We cannot set flash mode to screen with a non front facing camera.
         // VM will set the correct value later on
@@ -2746,6 +2771,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         val enableRemosaic = viewModel.enableHuaweiCameraModes
                 && cameraConfiguration is CameraConfiguration.Photo
                 && cameraConfiguration.enableHighResolution
+        val useSuperNight = viewModel.usesHuaweiSuperNight(cameraConfiguration)
 
         val builder = CaptureRequestOptions.Builder()
             .setFrameRate(
@@ -2776,6 +2802,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 enableHuaweiModes = useHuaweiModes,
                 enableHighResolution = enableRemosaic,
                 extensionMode = (cameraConfiguration as? CameraConfiguration.Photo)?.extensionMode,
+                superNight = useSuperNight,
+            )
+            .setSuperNightStage(
+                if (useSuperNight) viewModel.superNightStage.value else null
             )
             .setHuaweiPortraitEffects(
                 enableHuaweiModes = viewModel.enableHuaweiCameraModes,
@@ -2966,10 +2996,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
     }
 
-    private fun startNightCaptureUi() {
+    private fun startNightCaptureUi(durationMs: Long = NIGHT_ESTIMATED_DURATION_MS) {
         nightCaptureActive = true
-        nightCountdownRemainingMs = NIGHT_ESTIMATED_DURATION_MS
-        shutterButton.startNightProgress(NIGHT_ESTIMATED_DURATION_MS)
+        nightCountdownRemainingMs = durationMs
+        shutterButton.startNightProgress(durationMs)
         handler.removeMessages(MSG_HIDE_NIGHT_HINT)
         nightHintBanner.setText(R.string.night_hold_steady_capturing)
         nightHintBanner.isVisible = true

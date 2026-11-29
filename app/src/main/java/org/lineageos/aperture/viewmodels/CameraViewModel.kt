@@ -98,6 +98,7 @@ import org.lineageos.aperture.models.TimerMode
 import org.lineageos.aperture.qr.QrImageAnalyzer
 import org.lineageos.aperture.repositories.CameraRepository
 import org.lineageos.aperture.utils.CameraSoundsUtils
+import org.lineageos.aperture.utils.HuaweiSuperNight
 import org.lineageos.aperture.utils.StorageUtils
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.ExecutorService
@@ -860,6 +861,21 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
 
     val enableHuaweiCameraModes get() = overlaysRepository.enableHuaweiCameraModes
 
+    private val _superNightStage = MutableStateFlow<HuaweiSuperNight.Stage>(
+        HuaweiSuperNight.Stage.Idle
+    )
+    val superNightStage = _superNightStage.asStateFlow()
+
+    private val _superNightExposureMs = MutableStateFlow<Long?>(null)
+    val superNightExposureMs = _superNightExposureMs.asStateFlow()
+
+    fun usesHuaweiSuperNight(cameraConfiguration: CameraConfiguration) =
+        enableHuaweiCameraModes
+                && cameraConfiguration is CameraConfiguration.Photo
+                && cameraConfiguration.extensionMode == ExtensionMode.NIGHT
+                && !cameraConfiguration.camera.supportsCameraXExtensionMode(ExtensionMode.NIGHT)
+                && cameraConfiguration.camera.supportsHuaweiSuperNight
+
     private val _proControls = MutableStateFlow(ProControlsState())
     val proControls = _proControls.asStateFlow()
 
@@ -1405,6 +1421,41 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
 
         cameraState.value = CameraState.TAKING_PHOTO
 
+        val config = _cameraConfiguration.value
+        if (config != null && usesHuaweiSuperNight(config)) {
+            viewModelScope.launch {
+                val request = HuaweiSuperNight.newExposureTimeRequest()
+                _superNightStage.value = HuaweiSuperNight.Stage.TryAe
+                val exposureSeconds = HuaweiSuperNight.awaitExposureTime(
+                    request, SUPER_NIGHT_TRY_AE_TIMEOUT_MS
+                )
+                if (exposureSeconds == null) {
+                    Log.w(LOG_TAG, "Super night try AE returned no exposure time")
+                }
+                val rotation = (config.camera.sensorOrientation +
+                        screenRotation.value.offset) % 360
+                _superNightStage.value = HuaweiSuperNight.Stage.Exposing(rotation)
+                val exposureMs = (exposureSeconds ?: 0).coerceAtLeast(0) * 1000L
+                _superNightExposureMs.value = exposureMs
+                delay(exposureMs)
+                if (cameraState.value == CameraState.TAKING_PHOTO) {
+                    capturePhoto()
+                } else {
+                    resetSuperNight()
+                }
+            }
+            return
+        }
+
+        capturePhoto()
+    }
+
+    private fun resetSuperNight() {
+        _superNightExposureMs.value = null
+        _superNightStage.value = HuaweiSuperNight.Stage.Idle
+    }
+
+    private fun capturePhoto() {
         val photoOutputStream = if (inSingleCaptureMode.value) {
             ByteArrayOutputStream(SINGLE_CAPTURE_PHOTO_BUFFER_INITIAL_SIZE_BYTES)
         } else {
@@ -1469,6 +1520,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                 }
 
                 if (imageCount.decrementAndGet() == 0) {
+                    resetSuperNight()
                     cameraState.value = CameraState.IDLE
                 }
 
@@ -1491,6 +1543,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                 emitEvent(Event.PhotoCaptureStatus.Error(exc))
 
                 Log.e(LOG_TAG, "Photo capture failed", exc)
+                resetSuperNight()
                 cameraState.value = CameraState.IDLE
             }
         }
@@ -2631,6 +2684,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         private val LOG_TAG = CameraViewModel::class.simpleName!!
 
         private const val SINGLE_CAPTURE_PHOTO_BUFFER_INITIAL_SIZE_BYTES = 8 * 1024 * 1024 // 8 MiB
+        private const val SUPER_NIGHT_TRY_AE_TIMEOUT_MS = 3000L
         private const val MIN_BURST_COUNT = 2
         private const val MAX_BURST_COUNT = 100
 
