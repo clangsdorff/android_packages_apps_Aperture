@@ -295,6 +295,9 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                 if (cameras.any { it.supportsCameraMode(CameraMode.VIDEO) }) {
                     add(CameraUiMode.VIDEO)
                 }
+                if (cameras.any { it.supportsCameraMode(CameraMode.MACRO) }) {
+                    add(CameraUiMode.MACRO)
+                }
                 if (photoCameras.any {
                         overlaysRepository.enableHuaweiCameraModes || it.supportsManualControls
                     }
@@ -321,9 +324,6 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                 cameras.any { it.supportsCameraMode(CameraMode.PHOTO) && it.supportsHighResolution }
             ) {
                 add(MoreModeItem.HIGH_RES)
-            }
-            if (cameras.any { it.supportsCameraMode(CameraMode.MACRO) }) {
-                add(MoreModeItem.MACRO)
             }
             if (cameras.any { it.supportsCameraMode(CameraMode.QR) }) {
                 add(MoreModeItem.QR)
@@ -1226,8 +1226,8 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
 
             is CameraConfiguration.Photo -> when {
                 cameraConfiguration.cameraMode == CameraMode.MACRO -> {
-                    _uiMode.value = CameraUiMode.MORE
-                    _activeMoreSubMode.value = MoreModeItem.MACRO
+                    _uiMode.value = CameraUiMode.MACRO
+                    _activeMoreSubMode.value = null
                 }
 
                 cameraConfiguration.enableHighResolution -> {
@@ -1724,6 +1724,11 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                 setCameraMode(CameraMode.VIDEO)
             }
 
+            CameraUiMode.MACRO -> {
+                _proControls.value = ProControlsState(enabled = false)
+                setCameraMode(CameraMode.MACRO)
+            }
+
             CameraUiMode.PRO -> {
                 applyPhotoUiMode(
                     extensionMode = ExtensionMode.NONE,
@@ -1752,13 +1757,6 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                     enableHighRes = true,
                     requireHighResCamera = true,
                 )
-            }
-
-            MoreModeItem.MACRO -> {
-                _uiMode.value = CameraUiMode.MORE
-                _activeMoreSubMode.value = MoreModeItem.MACRO
-                _proControls.value = ProControlsState(enabled = false)
-                setCameraMode(CameraMode.MACRO)
             }
 
             MoreModeItem.QR -> {

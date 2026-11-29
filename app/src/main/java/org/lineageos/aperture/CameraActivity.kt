@@ -1469,7 +1469,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                             getString(R.string.camera_mode_high_res)
                         }
 
-                        MoreModeItem.MACRO -> getString(R.string.camera_mode_macro)
                         MoreModeItem.QR -> getString(R.string.camera_mode_qr)
                         MoreModeItem.HDR -> getString(R.string.effect_hdr)
                     }
@@ -2947,11 +2946,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     } else {
                         getString(R.string.camera_mode_high_res)
                     }
-                }
-
-                MoreModeItem.MACRO -> {
-                    iconView.setImageResource(R.drawable.ic_mode_macro)
-                    labelView.setText(R.string.camera_mode_macro)
                 }
 
                 MoreModeItem.QR -> {

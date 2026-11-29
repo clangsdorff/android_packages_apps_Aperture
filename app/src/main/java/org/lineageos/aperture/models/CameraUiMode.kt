@@ -10,13 +10,13 @@ enum class CameraUiMode {
     PORTRAIT,
     PHOTO,
     VIDEO,
+    MACRO,
     PRO,
     MORE,
 }
 
 enum class MoreModeItem {
     HIGH_RES,
-    MACRO,
     QR,
     HDR,
 }

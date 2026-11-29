@@ -47,6 +47,7 @@ class Camera private constructor(
     val supportedExtensionModes: Set<Int>,
     private val cameraXExtensionModes: Set<Int>,
     val isMacro: Boolean,
+    private val highResolutionPixelThreshold: Int,
 ) {
     /**
      * The [androidx.camera.core.CameraSelector] for this camera.
@@ -145,7 +146,7 @@ class Camera private constructor(
 
     private val highResolutionJpegSizes = streamConfigurationMap?.getHighResolutionOutputSizes(
         ImageFormat.JPEG
-    ).orEmpty().toList() + jpegOutputSizes.filter { exceedsActiveArray(it) }
+    ).orEmpty().toList() + jpegOutputSizes.filter { isRemosaicSize(it) }
 
     val supportsHighResolution = highResolutionJpegSizes.isNotEmpty()
 
@@ -175,7 +176,7 @@ class Camera private constructor(
     }.maxOfOrNull { it.megapixels() } ?: 0
 
     fun isHighResolutionSize(size: Size) = highResolutionJpegSizes.contains(size)
-            || exceedsActiveArray(size)
+            || isRemosaicSize(size)
 
     val supportedVideoStabilizationModes = buildList {
         add(VideoStabilizationMode.OFF)
@@ -327,6 +328,10 @@ class Camera private constructor(
         size.width.toLong() * size.height > it.width().toLong() * it.height()
     } ?: false
 
+    private fun isRemosaicSize(size: Size) = exceedsActiveArray(size) ||
+            highResolutionPixelThreshold > 0 &&
+            size.width.toLong() * size.height > highResolutionPixelThreshold
+
     private fun Size.megapixels() = ((width.toLong() * height + 500_000) / 1_000_000).toInt()
 
     override fun hashCode() = this::class.qualifiedName.hashCode() + cameraId.hashCode()
@@ -407,6 +412,7 @@ class Camera private constructor(
                 supportedExtensionModes,
                 cameraXExtensionModes,
                 isMacro,
+                overlaysRepository.highResolutionPixelThreshold,
             )
         }
     }

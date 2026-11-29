@@ -72,6 +72,7 @@ class CameraModeSelectorLayout @JvmOverloads constructor(
                     CameraUiMode.PORTRAIT -> R.string.camera_mode_portrait
                     CameraUiMode.PHOTO -> R.string.camera_mode_photo
                     CameraUiMode.VIDEO -> R.string.camera_mode_video
+                    CameraUiMode.MACRO -> R.string.camera_mode_macro
                     CameraUiMode.PRO -> R.string.camera_mode_pro
                     CameraUiMode.MORE -> R.string.camera_mode_more
                 }
