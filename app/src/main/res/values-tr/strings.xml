@@ -69,17 +69,17 @@
     <string name="qr_wifi_content_description">Bu Wi-Fi ağını bilinen ağlara kaydet ve cihazı buna bağla</string>
     <string name="title_activity_settings">Ayarlar</string>
     <string name="general_header">Genel</string>
-    <string name="photos_header">Fotoğraflar</string>
-    <string name="video_header">Video</string>
+    <string name="photos_header">Fotoğraf ayarları</string>
+    <string name="video_header">Video ayarları</string>
     <string name="advanced_header">Gelişmiş</string>
     <string name="bright_screen_title">Parlak ekran</string>
     <string name="bright_screen_summary" formatted="false">Parlaklığı %100\'e kilitler</string>
-    <string name="save_location_title">Konum verisini kaydet</string>
+    <string name="save_location_title">Konum etiketi</string>
     <string name="save_location_summary">Metadataya GPS konumunu dahil et</string>
     <string name="save_location_toast">Kullanıcı konum izinlerini vermedi.</string>
     <string name="shutter_sound_title">Deklanşör sesi</string>
     <string name="shutter_sound_summary">Çekim yaparken ses çal</string>
-    <string name="leveler_title">Eşitleyici</string>
+    <string name="leveler_title">Yatay seviye</string>
     <string name="leveler_summary">Cihaz yönünü gösteren gösterge</string>
     <string name="gestures_title">Hareketler</string>
     <string name="single_buttons_title">Tek tuşlar</string>
@@ -99,7 +99,7 @@
     <string name="photo_capture_mode_minimize_latency">Gecikmeyi düşür</string>
     <string name="enable_zsl_title">Kullanılabilir olduğunda ZSL\'yi etkinleştir</string>
     <string name="enable_zsl_summary">Kamera destekliyorsa sıfır deklanşör gecikmesi modunu kullan. Bu modda fotoğraf efektleri devre dışı bırakılır. Bu modun şimdilik deneysel olduğunu göz önünde bulundurun.</string>
-    <string name="photo_ffc_mirror_title">Ön kamerayı ters çevir</string>
+    <string name="photo_ffc_mirror_title">Ayna yansıması</string>
     <string name="photo_ffc_mirror_summary">Ön kamera fotoğraflarını önizlemede göründükleri gibi kaydedin</string>
     <string name="video_stabilization_title">Video sabitlemeyi etkinleştir</string>
     <string name="video_stabilization_summary">Mevcut olduğunda, kayıt esnasında sarsıntıları önlemek için video sabitleme kullan.</string>

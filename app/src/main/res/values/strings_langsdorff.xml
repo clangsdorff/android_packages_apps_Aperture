@@ -4,6 +4,25 @@
      SPDX-License-Identifier: Apache-2.0
 -->
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="quick_options_button_description">Quick options</string>
+    <string name="settings_button_description">Settings</string>
+    <string name="timer_2">TIMER 2s</string>
+    <string name="timer_5">TIMER 5s</string>
     <string name="photo_megapixels" translatable="false">%1$d MP</string>
+    <string name="settings_off">Off</string>
+    <string name="aspect_ratio_title">Aspect ratio</string>
+    <string name="video_resolution_title">Video resolution</string>
+    <string name="assistive_grid_title">Assistive grid</string>
+    <string name="grid_entry_3x3">Grid</string>
+    <string name="grid_entry_goldenratio">Phi grid</string>
+    <string name="grid_entry_4x4">4x4 grid</string>
+    <string name="timer_settings_title">Timer</string>
+    <string name="timer_entry_2s">2 seconds</string>
+    <string name="timer_entry_5s">5 seconds</string>
+    <string name="timer_entry_10s">10 seconds</string>
+    <string name="volume_key_function_title">Volume button function</string>
+    <string name="restore_defaults_title">Restore defaults</string>
+    <string name="restore_defaults_confirm_message">Camera settings will be restored to their default values.</string>
+    <string name="ae_af_lock_tips">Exposure and focus are locked.</string>
     <string name="camera_mode_macro">Macro</string>
 </resources>

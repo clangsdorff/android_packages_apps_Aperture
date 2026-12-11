@@ -35,10 +35,12 @@ import androidx.lifecycle.asFlow
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.callbackFlow
@@ -74,6 +76,7 @@ import org.lineageos.aperture.models.CameraConfiguration
 import org.lineageos.aperture.models.CameraFacing
 import org.lineageos.aperture.models.CameraMode
 import org.lineageos.aperture.models.CameraState
+import org.lineageos.aperture.models.CameraUiMode
 import org.lineageos.aperture.models.ColorCorrectionAberrationMode
 import org.lineageos.aperture.models.DistortionCorrectionMode
 import org.lineageos.aperture.models.EdgeMode
@@ -109,7 +112,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     private val powerManager = applicationContext.getSystemService(PowerManager::class.java)
 
     // Camera sounds
-    val cameraSoundsUtils = CameraSoundsUtils(preferencesRepository)
+    val cameraSoundsUtils = CameraSoundsUtils(applicationContext, preferencesRepository)
 
     // Orientation
     private val orientation = callbackFlow {
@@ -183,6 +186,8 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     val inSingleCaptureMode = MutableStateFlow(false)
 
     private val _cameraConfiguration = MutableStateFlow<CameraConfiguration?>(null)
+    val currentCameraConfiguration: CameraConfiguration?
+        get() = _cameraConfiguration.value
     val cameraConfiguration = _cameraConfiguration
         .filterNotNull()
         .shareIn(
@@ -260,6 +265,38 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
             initialValue = CameraMode.entries.filter { it != CameraMode.MACRO },
         )
 
+    private val _uiMode = MutableStateFlow(CameraUiMode.PHOTO)
+    val uiMode = _uiMode.asStateFlow()
+
+    private val _photoHighResEnabled = MutableStateFlow(
+        preferencesRepository.photoHighResolution.value
+    )
+
+    val availableUiModes = cameraRepository.cameras
+        .map { cameras ->
+            buildList {
+                val photoCameras = cameras.filter { it.supportsCameraMode(CameraMode.PHOTO) }
+                if (photoCameras.isNotEmpty()) {
+                    add(CameraUiMode.PHOTO)
+                }
+                if (cameras.any { it.supportsCameraMode(CameraMode.VIDEO) }) {
+                    add(CameraUiMode.VIDEO)
+                }
+                if (cameras.any { it.supportsCameraMode(CameraMode.MACRO) }) {
+                    add(CameraUiMode.MACRO)
+                }
+                if (cameras.any { it.supportsCameraMode(CameraMode.QR) }) {
+                    add(CameraUiMode.QR)
+                }
+            }
+        }
+        .flowOn(Dispatchers.IO)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = listOf(CameraUiMode.PHOTO, CameraUiMode.VIDEO, CameraUiMode.QR),
+        )
+
     /**
      * Flow used for camera mode animations.
      */
@@ -318,6 +355,18 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
      * Current camera state.
      */
     val cameraState = MutableStateFlow(CameraState.IDLE)
+
+    private val _burstCount = MutableStateFlow(0)
+    val burstCount = _burstCount.asStateFlow()
+
+    private val _isBurstCapturing = MutableStateFlow(false)
+    val isBurstCapturing = _isBurstCapturing.asStateFlow()
+
+    private val _aeAfLocked = MutableStateFlow(false)
+    val aeAfLocked = _aeAfLocked.asStateFlow()
+
+    private var burstStopRequested = false
+    private var burstInFlight = false
 
     /**
      * Current screen rotation.
@@ -614,7 +663,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     ) { cameraMode, cameraState ->
         when (cameraState) {
             CameraState.IDLE -> true
-            CameraState.COUNTDOWN -> cameraMode == CameraMode.VIDEO
+            CameraState.COUNTDOWN -> true
             CameraState.TAKING_PHOTO -> false
             CameraState.PRE_RECORDING_VIDEO -> false
             CameraState.RECORDING_VIDEO -> true
@@ -671,17 +720,20 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     /**
      * Whether high resolution photos are available and enabled, null when unavailable.
      */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val photoHighResolution = cameraConfiguration
-        .mapLatest { cameraConfiguration ->
-            when (cameraConfiguration) {
-                is CameraConfiguration.Photo -> cameraConfiguration.takeIf {
-                    supportsPhotoHighResolution(it.camera)
-                }?.enableHighResolution
+    val photoHighResolution = combine(
+        cameraConfiguration,
+        uiMode,
+        inSingleCaptureMode,
+    ) { cameraConfiguration, uiMode, singleCapture ->
+        when (cameraConfiguration) {
+            is CameraConfiguration.Photo -> cameraConfiguration.takeIf {
+                uiMode == CameraUiMode.PHOTO && !singleCapture &&
+                        supportsPhotoHighResolution(it.camera)
+            }?.enableHighResolution
 
-                else -> null
-            }
+            else -> null
         }
+    }
         .flowOn(Dispatchers.IO)
         .stateIn(
             scope = viewModelScope,
@@ -998,6 +1050,8 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
             launch {
                 // Track all user preferences that requires a rebind
                 combine<Any?, _>(
+                    preferencesRepository.photoAspectRatio,
+                    preferencesRepository.videoQuality,
                     preferencesRepository.photoCaptureMode,
                     preferencesRepository.enableZsl,
                     preferencesRepository.usePhotoJpegUltraHdr,
@@ -1013,10 +1067,11 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                     preferencesRepository.hotPixelMode,
                 ) { }.drop(1).collectLatest {
                     updateConfiguration<CameraConfiguration> { cameraConfiguration ->
-                        createInitialCameraConfiguration(
+                        val next = createInitialCameraConfiguration(
                             camera = cameraConfiguration.camera,
                             cameraMode = cameraConfiguration.cameraMode,
                         )
+                        if (next == cameraConfiguration) cameraConfiguration else next
                     }
                 }
             }
@@ -1024,6 +1079,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     }
 
     override fun onCleared() {
+        stopBurstCapture()
         cameraController.unbind()
 
         cameraExecutor.shutdown()
@@ -1053,8 +1109,31 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         )
 
         _cameraConfiguration.value = cameraConfiguration
+        syncUiModeFromConfiguration(cameraConfiguration)
 
         return true
+    }
+
+    private fun syncUiModeFromConfiguration(cameraConfiguration: CameraConfiguration) {
+        when (cameraConfiguration) {
+            is CameraConfiguration.Video -> {
+                _uiMode.value = CameraUiMode.VIDEO
+            }
+
+            is CameraConfiguration.Qr -> {
+                _uiMode.value = CameraUiMode.QR
+            }
+
+            is CameraConfiguration.Photo -> when {
+                cameraConfiguration.cameraMode == CameraMode.MACRO -> {
+                    _uiMode.value = CameraUiMode.MACRO
+                }
+
+                else -> {
+                    _uiMode.value = CameraUiMode.PHOTO
+                }
+            }
+        }
     }
 
     /**
@@ -1077,11 +1156,125 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
      */
     fun selectCamera(
         camera: Camera,
-    ) = updateConfiguration<CameraConfiguration> { cameraConfiguration ->
-        createInitialCameraConfiguration(
-            camera = camera,
-            cameraMode = cameraConfiguration.cameraMode,
+    ) = run {
+        uiModeApplyJob?.cancel()
+        updateConfiguration<CameraConfiguration> { cameraConfiguration ->
+            createInitialCameraConfiguration(
+                camera = camera,
+                cameraMode = cameraConfiguration.cameraMode,
+            )
+        }
+    }
+
+    fun canBurstCapture(): Boolean {
+        if (cameraState.value != CameraState.IDLE || inSingleCaptureMode.value) {
+            return false
+        }
+        val config = _cameraConfiguration.value as? CameraConfiguration.Photo ?: return false
+        if (config.camera.cameraFacing != CameraFacing.BACK) {
+            return false
+        }
+        if (config.enableHighResolution || config.extensionMode == ExtensionMode.NIGHT ||
+            config.extensionMode == ExtensionMode.BOKEH
+        ) {
+            return false
+        }
+        if (timerMode.value != TimerMode.OFF) {
+            return false
+        }
+        return true
+    }
+
+    fun startBurstCapture(): Boolean {
+        if (!canBurstCapture() || _isBurstCapturing.value) {
+            return false
+        }
+        _isBurstCapturing.value = true
+        _burstCount.value = 0
+        burstStopRequested = false
+        burstInFlight = false
+        cameraState.value = CameraState.TAKING_PHOTO
+        cameraSoundsUtils.playBurstStart()
+        takeNextBurstFrame()
+        return true
+    }
+
+    fun stopBurstCapture() {
+        if (!_isBurstCapturing.value) {
+            return
+        }
+        burstStopRequested = true
+        if (!burstInFlight) {
+            finishBurstCapture()
+        }
+    }
+
+    private fun takeNextBurstFrame() {
+        if (!_isBurstCapturing.value) {
+            return
+        }
+        if ((burstStopRequested && _burstCount.value >= MIN_BURST_COUNT) ||
+            _burstCount.value >= MAX_BURST_COUNT
+        ) {
+            finishBurstCapture()
+            return
+        }
+        burstInFlight = true
+        val timestamp = System.currentTimeMillis()
+        val outputOptions = StorageUtils.getPhotoMediaStoreOutputOptions(
+            applicationContext.contentResolver,
+            ImageCapture.Metadata().apply {
+                location = this@CameraViewModel.location.value
+            },
+            "image/jpeg",
+            timestamp,
+            null,
         )
+        cameraController.takePicture(
+            outputOptions,
+            ContextCompat.getMainExecutor(applicationContext),
+            object : ImageCapture.OnImageSavedCallback {
+                override fun onCaptureStarted() {
+                    if (_isBurstCapturing.value) {
+                        _burstCount.value = _burstCount.value + 1
+                    }
+                }
+
+                override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                    burstInFlight = false
+                    output.savedUri?.let {
+                        mediaRepository.broadcastNewPicture(it)
+                    }
+                    emitEvent(Event.PhotoCaptureStatus.ImageSaved(output, null))
+
+                    if (!_isBurstCapturing.value ||
+                        (burstStopRequested && _burstCount.value >= MIN_BURST_COUNT) ||
+                        _burstCount.value >= MAX_BURST_COUNT
+                    ) {
+                        finishBurstCapture()
+                    } else {
+                        takeNextBurstFrame()
+                    }
+                }
+
+                override fun onError(exc: ImageCaptureException) {
+                    burstInFlight = false
+                    Log.e(LOG_TAG, "Burst frame failed", exc)
+                    finishBurstCapture()
+                }
+            }
+        )
+    }
+
+    private fun finishBurstCapture() {
+        if (!_isBurstCapturing.value) {
+            return
+        }
+        _isBurstCapturing.value = false
+        burstStopRequested = false
+        burstInFlight = false
+        cameraSoundsUtils.playBurstStop()
+        cameraState.value = CameraState.IDLE
     }
 
     fun takePhoto() {
@@ -1092,6 +1285,10 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
 
         cameraState.value = CameraState.TAKING_PHOTO
 
+        capturePhoto()
+    }
+
+    private fun capturePhoto() {
         val photoOutputStream = if (inSingleCaptureMode.value) {
             ByteArrayOutputStream(SINGLE_CAPTURE_PHOTO_BUFFER_INITIAL_SIZE_BYTES)
         } else {
@@ -1259,10 +1456,12 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                     }
 
                     is VideoRecordEvent.Pause -> {
+                        cameraSoundsUtils.playVideoPause()
                         cameraState.value = CameraState.RECORDING_VIDEO_PAUSED
                     }
 
                     is VideoRecordEvent.Resume -> {
+                        cameraSoundsUtils.playVideoResume()
                         cameraState.value = CameraState.RECORDING_VIDEO
                     }
 
@@ -1303,35 +1502,39 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     /**
      * Flip the camera.
      */
-    fun flipCamera() = updateConfiguration<CameraConfiguration> { cameraConfiguration ->
-        val cameraForCycling = camerasForCycling.value
+    fun flipCamera() = run {
+        uiModeApplyJob?.cancel()
+        updateConfiguration<CameraConfiguration> { cameraConfiguration ->
+            val cameraForCycling = camerasForCycling.value
 
-        val cameraFacing = cameraForCycling.keys.sortedWith(
-            cameraFacingComparator
-        ).next(cameraConfiguration.camera.cameraFacing) ?: error("No camera available")
+            val cameraFacing = cameraForCycling.keys.sortedWith(
+                cameraFacingComparator
+            ).next(cameraConfiguration.camera.cameraFacing) ?: error("No camera available")
 
-        val camera = when (cameraFacing) {
-            CameraFacing.UNKNOWN -> null
-            CameraFacing.FRONT -> cameraRepository.mainFrontCamera
-            CameraFacing.BACK -> cameraRepository.mainBackCamera
-            CameraFacing.EXTERNAL -> null
-        } ?: cameraForCycling[cameraFacing]?.firstOrNull() ?: error(
-            "Camera with facing $cameraFacing not available"
-        )
+            val camera = when (cameraFacing) {
+                CameraFacing.UNKNOWN -> null
+                CameraFacing.FRONT -> cameraRepository.mainFrontCamera
+                CameraFacing.BACK -> cameraRepository.mainBackCamera
+                CameraFacing.EXTERNAL -> null
+            } ?: cameraForCycling[cameraFacing]?.firstOrNull() ?: error(
+                "Camera with facing $cameraFacing not available"
+            )
 
-        preferencesRepository.lastCameraFacing.value = camera.cameraFacing
+            preferencesRepository.lastCameraFacing.value = camera.cameraFacing
 
-        emitEvent(Event.FlipCameraAnimation)
+            emitEvent(Event.FlipCameraAnimation)
 
-        createInitialCameraConfiguration(
-            camera = camera,
-            cameraMode = cameraConfiguration.cameraMode,
-        )
+            createInitialCameraConfiguration(
+                camera = camera,
+                cameraMode = cameraConfiguration.cameraMode,
+            )
+        }
     }
 
     fun setCameraMode(
         cameraMode: CameraMode,
     ) = viewModelScope.launch {
+        uiModeApplyJob?.cancel()
         updateConfiguration<CameraConfiguration> { cameraConfiguration ->
             if (cameraConfiguration.cameraMode == cameraMode) {
                 return@updateConfiguration cameraConfiguration
@@ -1362,11 +1565,107 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     fun previousCameraMode() =
         availableCameraModes.value.previous(cameraMode.value)?.let { setCameraMode(it) }
 
-    /**
-     * Switch to the next camera mode.
-     */
     fun nextCameraMode() =
         availableCameraModes.value.next(cameraMode.value)?.let { setCameraMode(it) }
+
+    private var uiModeApplyJob: Job? = null
+
+    fun selectUiMode(mode: CameraUiMode) {
+        if (cameraState.value != CameraState.IDLE || inSingleCaptureMode.value) {
+            return
+        }
+        if (mode !in availableUiModes.value) {
+            return
+        }
+
+        uiModeApplyJob?.cancel()
+
+        _uiMode.value = mode
+
+        // Only rebuild the camera once the selection settled
+        uiModeApplyJob = viewModelScope.launch {
+            delay(UI_MODE_SETTLE_MS)
+            applyUiMode(mode)
+        }
+    }
+
+    private fun applyUiMode(mode: CameraUiMode) {
+        if (cameraState.value != CameraState.IDLE || inSingleCaptureMode.value) {
+            return
+        }
+
+        when (mode) {
+            CameraUiMode.PHOTO -> {
+                val highRes = _photoHighResEnabled.value
+                val ext = if (highRes) {
+                    ExtensionMode.NONE
+                } else {
+                    preferencesRepository.photoEffect.value
+                }
+                applyPhotoUiMode(extensionMode = ext, enableHighRes = highRes)
+            }
+
+            CameraUiMode.VIDEO -> {
+                setCameraMode(CameraMode.VIDEO)
+            }
+
+            CameraUiMode.MACRO -> {
+                setCameraMode(CameraMode.MACRO)
+            }
+
+            CameraUiMode.QR -> {
+                setCameraMode(CameraMode.QR)
+            }
+        }
+    }
+
+    fun previousUiMode() {
+        if (inSingleCaptureMode.value) {
+            return
+        }
+        val modes = availableUiModes.value
+        val idx = modes.indexOf(_uiMode.value)
+        if (idx > 0) {
+            selectUiMode(modes[idx - 1])
+        }
+    }
+
+    fun nextUiMode() {
+        if (inSingleCaptureMode.value) {
+            return
+        }
+        val modes = availableUiModes.value
+        val idx = modes.indexOf(_uiMode.value)
+        if (idx in 0 until modes.lastIndex) {
+            selectUiMode(modes[idx + 1])
+        }
+    }
+
+    private fun applyPhotoUiMode(
+        extensionMode: Int,
+        enableHighRes: Boolean,
+    ) = viewModelScope.launch {
+        val current = _cameraConfiguration.value ?: return@launch
+
+        val targetCamera = current.camera.takeIf {
+            it.supportsCameraMode(CameraMode.PHOTO)
+        } ?: getSuitableCamera(CameraMode.PHOTO, current.camera.cameraFacing) ?: return@launch
+
+        val resolvedExtension = extensionMode.takeIf {
+            targetCamera.supportsExtensionMode(it)
+        } ?: ExtensionMode.NONE
+
+        preferencesRepository.lastCameraMode.value = CameraMode.PHOTO
+        preferencesRepository.photoHighResolution.value = enableHighRes
+        preferencesRepository.photoEffect.value = resolvedExtension
+
+        updateConfiguration<CameraConfiguration> {
+            createInitialCameraConfiguration(
+                camera = targetCamera,
+                cameraMode = CameraMode.PHOTO,
+            )
+        }
+    }
 
     /**
      * Cycle flash mode
@@ -1467,16 +1766,19 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     /**
      * Toggle high resolution photos.
      */
-    fun togglePhotoHighResolution() =
-        updateConfiguration<CameraConfiguration.Photo> { cameraConfiguration ->
-            preferencesRepository.photoHighResolution.value =
-                !cameraConfiguration.enableHighResolution
-
-            createInitialCameraConfiguration(
-                camera = cameraConfiguration.camera,
-                cameraMode = cameraConfiguration.cameraMode,
-            )
+    fun togglePhotoHighResolution() {
+        if (cameraState.value != CameraState.IDLE || inSingleCaptureMode.value ||
+            _uiMode.value != CameraUiMode.PHOTO
+        ) {
+            return
         }
+        val current = _cameraConfiguration.value as? CameraConfiguration.Photo ?: return
+        if (!supportsPhotoHighResolution(current.camera)) {
+            return
+        }
+        _photoHighResEnabled.value = !current.enableHighResolution
+        selectUiMode(CameraUiMode.PHOTO)
+    }
 
     /**
      * Cycle the photo aspect ratio.
@@ -1606,6 +1908,15 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         preferencesRepository.videoMicMode.value = videoMicrophoneEnabled
     }
 
+    fun setAeAfLocked(locked: Boolean) {
+        if (_aeAfLocked.value != locked) {
+            _aeAfLocked.value = locked
+            if (!locked) {
+                cameraController.cameraControl?.cancelFocusAndMetering()
+            }
+        }
+    }
+
     /**
      * Set the desired exposure compensation range.
      *
@@ -1670,6 +1981,20 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         smoothZoom(it.previousPowerOfTwo())
     }
 
+    fun stepZoom(zoomIn: Boolean): Float? {
+        if (isZoomLocked.value) {
+            return null
+        }
+        val state = zoomState.value ?: return null
+        if (state.minZoomRatio == state.maxZoomRatio) {
+            return null
+        }
+        val factor = if (zoomIn) 1.15f else (1f / 1.15f)
+        val next = (state.zoomRatio * factor).coerceIn(state.minZoomRatio, state.maxZoomRatio)
+        cameraController.setZoomRatio(next)
+        return next
+    }
+
     fun setSaveLocation(saveLocation: Boolean?) {
         preferencesRepository.saveLocation.value = saveLocation
     }
@@ -1731,7 +2056,8 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     private fun createInitialCameraConfiguration(
         camera: Camera,
         cameraMode: CameraMode,
-    ) = when (cameraMode) {
+    ): CameraConfiguration {
+        return when (cameraMode) {
         CameraMode.PHOTO, CameraMode.MACRO -> {
             // Enable ZSL when requested by the user and supported by the camera
             val photoCaptureMode = when (
@@ -1776,9 +2102,13 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                 else -> PhotoOutputFormat.JPEG
             }
 
+            val resolvedExtensionMode = preferencesRepository.photoEffect.value.takeIf {
+                camera.supportsExtensionMode(it)
+            } ?: ExtensionMode.NONE
+
             CameraConfiguration.Photo(
                 camera = camera,
-                extensionMode = preferencesRepository.photoEffect.value,
+                extensionMode = resolvedExtensionMode,
                 camera2Options = buildPhotoCamera2Options(camera, photoCaptureMode),
                 photoCaptureMode = photoCaptureMode,
                 photoAspectRatio = when (enableHighResolution) {
@@ -1826,6 +2156,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         CameraMode.QR -> CameraConfiguration.Qr(
             camera = camera,
         )
+        }
     }
 
     private fun supportsPhotoHighResolution(camera: Camera) =
@@ -1968,6 +2299,9 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         private val LOG_TAG = CameraViewModel::class.simpleName!!
 
         private const val SINGLE_CAPTURE_PHOTO_BUFFER_INITIAL_SIZE_BYTES = 8 * 1024 * 1024 // 8 MiB
+        private const val UI_MODE_SETTLE_MS = 250L
+        private const val MIN_BURST_COUNT = 2
+        private const val MAX_BURST_COUNT = 100
 
         private val cameraFacingComparator = Comparator.comparingInt<CameraFacing> {
             when (it) {

@@ -42,6 +42,14 @@
         <item name="android:typeface">monospace</item>
     </style>
 
+    <!-- Top bar icon buttons -->
+    <style name="Theme.Aperture.Camera.TopBarButton" parent="Theme.Aperture.Camera.SecondaryBarButton">
+        <item name="android:layout_width">44dp</item>
+        <item name="android:layout_height">44dp</item>
+        <item name="android:padding">10dp</item>
+        <item name="android:scaleType">fitCenter</item>
+    </style>
+
     <!-- Secondary bottom bar icons theme -->
     <style name="Theme.Aperture.Camera.SecondaryBottomBarButton" parent="Theme.Aperture.Camera.SecondaryBarButton">
         <item name="android:layout_width">48dp</item>

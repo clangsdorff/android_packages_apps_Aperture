@@ -28,9 +28,11 @@ import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.PreferenceManager
 import androidx.preference.SwitchPreference
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
 import org.lineageos.aperture.ext.setOffset
 import org.lineageos.aperture.models.HardwareKey
@@ -153,34 +155,51 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
     }
 
     class RootSettingsFragment : SettingsFragment(R.xml.root_preferences) {
-        private val enableZsl by lazy { findPreference<SwitchPreference>("enable_zsl")!! }
-        private val photoCaptureMode by lazy {
-            findPreference<ListPreference>("photo_capture_mode")!!
-        }
-        private val saveLocation by lazy { findPreference<SwitchPreference>("save_location") }
-        private val shutterSound by lazy { findPreference<SwitchPreference>("shutter_sound") }
-
         private val photoCaptureModePreferenceChangeListener =
             Preference.OnPreferenceChangeListener { preference, newValue ->
-                val currentPhotoCaptureMode = if (preference == photoCaptureMode) {
+                val modePref = findPreference<ListPreference>("photo_capture_mode")
+                val zslPref = findPreference<SwitchPreference>("enable_zsl")
+                val currentPhotoCaptureMode = if (preference == modePref) {
                     newValue as String
                 } else {
-                    photoCaptureMode.value
+                    modePref?.value
                 }
 
                 val enableZslCanBeEnabled = currentPhotoCaptureMode == "minimize_latency"
-                enableZsl.isChecked = enableZsl.isChecked && enableZslCanBeEnabled
-                enableZsl.isEnabled = enableZslCanBeEnabled
+                if (zslPref != null) {
+                    zslPref.isChecked = zslPref.isChecked && enableZslCanBeEnabled
+                    zslPref.isEnabled = enableZslCanBeEnabled
+                }
 
                 true
             }
 
         @Suppress("UnsafeOptInUsageError")
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+            val prefs = PreferenceManager.getDefaultSharedPreferences(requireContext())
+            val rawTimer = prefs.all["timer_mode"]
+            if (rawTimer is Int) {
+                val migrated = when (rawTimer) {
+                    2 -> "2"
+                    3, 5 -> "5"
+                    10 -> "10"
+                    else -> "0"
+                }
+                prefs.edit().putString("timer_mode", migrated).apply()
+            }
+
             super.onCreatePreferences(savedInstanceState, rootKey)
+            bindRootPreferences()
+        }
+
+        private fun bindRootPreferences() {
+            val saveLocation = findPreference<SwitchPreference>("save_location")
+            val shutterSound = findPreference<SwitchPreference>("shutter_sound")
+            val photoCaptureMode = findPreference<ListPreference>("photo_capture_mode")
+            val enableZsl = findPreference<SwitchPreference>("enable_zsl")
+            val restoreDefaults = findPreference<Preference>("restore_defaults")
 
             saveLocation?.let {
-                // Reset location back to off if permissions aren't granted
                 it.isChecked = it.isChecked && permissionsManager.permissionState(
                     Permission.LOCATION
                 ) == PermissionState.GRANTED
@@ -193,7 +212,7 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
                                 )
 
                                 if (result != PermissionState.GRANTED) {
-                                    saveLocation?.isChecked = false
+                                    saveLocation.isChecked = false
                                     Toast.makeText(
                                         requireContext(),
                                         getString(R.string.save_location_toast),
@@ -207,9 +226,26 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
             }
             shutterSound?.isVisible = !CameraSoundsUtils.mustPlaySounds
 
-            // Photo capture mode
-            photoCaptureMode.onPreferenceChangeListener = photoCaptureModePreferenceChangeListener
-            enableZsl.isEnabled = photoCaptureMode.value == "minimize_latency"
+            photoCaptureMode?.onPreferenceChangeListener = photoCaptureModePreferenceChangeListener
+            enableZsl?.isEnabled = photoCaptureMode?.value == "minimize_latency"
+
+            restoreDefaults?.setOnPreferenceClickListener {
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.restore_defaults_title)
+                    .setMessage(R.string.restore_defaults_confirm_message)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(android.R.string.ok) { _, _ ->
+                        PreferenceManager.getDefaultSharedPreferences(requireContext())
+                            .edit()
+                            .clear()
+                            .apply()
+                        preferenceScreen = null
+                        setPreferencesFromResource(R.xml.root_preferences, null)
+                        bindRootPreferences()
+                    }
+                    .show()
+                true
+            }
         }
     }
 

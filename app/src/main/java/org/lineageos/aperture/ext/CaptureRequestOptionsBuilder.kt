@@ -142,3 +142,11 @@ fun CaptureRequestOptions.Builder.setHotPixelMode(
         null -> null
     }
 )
+
+@androidx.camera.camera2.interop.ExperimentalCamera2Interop
+fun CaptureRequestOptions.Builder.setAeLock(
+    locked: Boolean,
+): CaptureRequestOptions.Builder = setOrClearCaptureRequestOption(
+    CaptureRequest.CONTROL_AE_LOCK,
+    if (locked) true else null,
+)

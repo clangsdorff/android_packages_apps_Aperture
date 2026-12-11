@@ -4,5 +4,24 @@
      SPDX-License-Identifier: Apache-2.0
 -->
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="quick_options_button_description">Hızlı seçenekler</string>
+    <string name="settings_button_description">Ayarlar</string>
+    <string name="timer_2">ZAMANLAYICI 2s</string>
+    <string name="timer_5">ZAMANLAYICI 5s</string>
+    <string name="settings_off">Kapalı</string>
+    <string name="aspect_ratio_title">Görüntü oranı</string>
+    <string name="video_resolution_title">Video çözünürlüğü</string>
+    <string name="assistive_grid_title">Kamera ızgarası</string>
+    <string name="grid_entry_3x3">Izgara</string>
+    <string name="grid_entry_goldenratio">Phi ızgarası</string>
+    <string name="grid_entry_4x4">4x4 ızgara</string>
+    <string name="timer_settings_title">Zamanlayıcı</string>
+    <string name="timer_entry_2s">2 saniye</string>
+    <string name="timer_entry_5s">5 saniye</string>
+    <string name="timer_entry_10s">10 saniye</string>
+    <string name="volume_key_function_title">Ses düğmesi işlevi</string>
+    <string name="restore_defaults_title">Varsayılanları geri yükle</string>
+    <string name="restore_defaults_confirm_message">Kamera ayarlarının varsayılan değerleri geri yüklenecektir.</string>
+    <string name="ae_af_lock_tips">Pozlama ve odak kilitlendi.</string>
     <string name="camera_mode_macro">Makro</string>
 </resources>

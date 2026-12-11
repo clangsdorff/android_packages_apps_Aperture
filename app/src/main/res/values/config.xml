@@ -90,4 +90,8 @@
     <!-- Whether we should use high resolution output size or not.
          See: StreamConfigurationMap.getHighResolutionOutputSizes() for more info. -->
     <bool name="config_enableHighResolution">true</bool>
+
+    <!-- JPEG sizes with more pixels than this are treated as high resolution, for HALs
+         that report the full sensor size as their active array. 0 disables it. -->
+    <integer name="config_highResolutionPixelThreshold">0</integer>
 </resources>

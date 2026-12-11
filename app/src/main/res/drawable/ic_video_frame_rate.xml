@@ -1,27 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-     SPDX-FileCopyrightText: The LineageOS Project
-     SPDX-License-Identifier: Apache-2.0
--->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="48"
-    android:viewportHeight="48">
+    android:viewportWidth="24"
+    android:viewportHeight="24">
     <path
         android:fillColor="@android:color/white"
-        android:pathData="M27,12L39,12A3,3 0,0 1,42 15L42,33A3,3 0,0 1,39 36L27,36A3,3 0,0 1,24 33L24,15A3,3 0,0 1,27 12z"
-        android:strokeWidth="0.676025" />
-    <path
-        android:fillColor="@android:color/white"
-        android:pathData="m21,12v24c-1.473,0 -3,-1.533 -3,-3V15c0,-1.477 1.53,-3 3,-3z"
-        android:strokeWidth="0.296076" />
-    <path
-        android:fillColor="@android:color/white"
-        android:pathData="m15,12v24c-1.473,0 -3,-1.533 -3,-3V15c0,-1.477 1.53,-3 3,-3z"
-        android:strokeWidth="0.296076" />
-    <path
-        android:fillColor="@android:color/white"
-        android:pathData="M9,12V36C7.527,36 6,34.467 6,33V15c0,-1.477 1.53,-3 3,-3z"
-        android:strokeWidth="0.296076" />
+        android:fillType="evenOdd"
+        android:pathData="M20.5,4C21.3284,4 22,4.6716 22,5.5L22,18.5C22,19.3284 21.3284,20 20.5,20L3.5,20C2.6716,20 2,19.3284 2,18.5L2,5.5C2,4.6716 2.6716,4 3.5,4L20.5,4ZM17,12.5L7,12.5L7,18.5L6,18.5L6,15.873L3.5,15.873L3.5,18.5L17,18.5L17,12.5ZM20.5,16L18,16L18,18.5L20.5,18.5L20.5,16ZM20.5,12.5L18,12.5L18,15L20.5,15L20.5,12.5ZM6,12.5L3.5,12.5L3.5,14.873L6,14.873L6,12.5ZM6,8.873L3.5,8.873L3.5,11.5L6,11.5L6,8.873ZM17,5.5L7,5.5L7,11.5L17,11.5L17,5.5ZM20.5,9L18,9L18,11.5L20.5,11.5L20.5,9ZM20.5,5.5L18,5.5L18,8L20.5,8L20.5,5.5ZM6,5.5L3.5,5.5L3.5,7.873L6,7.873L6,5.5Z" />
 </vector>

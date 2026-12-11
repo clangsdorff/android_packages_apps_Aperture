@@ -62,7 +62,18 @@ class PreferencesRepository(
             }
     }
 
-    private val sharedPreferences = PreferenceManager.getDefaultSharedPreferences(context)
+    private val sharedPreferences = PreferenceManager.getDefaultSharedPreferences(context).also { prefs ->
+        val rawTimer = prefs.all["timer_mode"]
+        if (rawTimer is Int) {
+            val migrated = when (rawTimer) {
+                2 -> "2"
+                3, 5 -> "5"
+                10 -> "10"
+                else -> "0"
+            }
+            prefs.edit { putString("timer_mode", migrated) }
+        }
+    }
 
     /**
      * The last [CameraFacing] used.
@@ -252,7 +263,7 @@ class PreferencesRepository(
     val timerMode = enumPreference(
         key = "timer_mode",
         defaultValue = TimerMode.OFF,
-        enumMapper = { it.seconds },
+        enumMapper = { it.seconds.toString() },
     ).asPreferenceHolder()
 
     /**
