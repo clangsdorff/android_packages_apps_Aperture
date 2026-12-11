@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The Android Open Source Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <string name="settings_button_description">"Stillingar"</string>
+    <string name="settings_off">"Slökkt"</string>
+    <string name="timer_entry_2s">"2 sekúndur"</string>
+    <string name="timer_entry_5s">"5 sekúndur"</string>
+    <string name="timer_entry_10s">"10 sekúndur"</string>
+    <string name="camera_mode_macro">"Makró"</string>
+</resources>

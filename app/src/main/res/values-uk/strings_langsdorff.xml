@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The Android Open Source Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <string name="settings_button_description">"Налаштування"</string>
+    <string name="settings_off">"Вимкнено"</string>
+    <string name="timer_entry_2s">"2 секунди"</string>
+    <string name="timer_entry_5s">"5 секунд"</string>
+    <string name="timer_entry_10s">"10 секунд"</string>
+    <string name="camera_mode_macro">"Макро"</string>
+</resources>
