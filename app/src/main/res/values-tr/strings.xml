@@ -194,6 +194,7 @@
     <string name="ae_af_lock_tips">Pozlama ve odak kilitlendi.</string>
     <string name="night_hold_steady_preview">Cihazınızı sabit tutun.</string>
     <string name="night_hold_steady_capturing">Geri sayım sona erene kadar cihazınızı sabit tutun.</string>
+    <string name="pro_metering">ÖLÇÜM</string>
     <string name="pro_metering_matrix">MATRİS</string>
     <string name="pro_metering_center">MERKEZ</string>
     <string name="pro_metering_spot">NOKTA</string>

@@ -90,10 +90,12 @@ import coil3.video.VideoFrameDecoder
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.lineageos.aperture.ext.camera2CameraControl
@@ -150,6 +152,7 @@ import org.lineageos.aperture.ui.views.CapturePreviewLayout
 import org.lineageos.aperture.ui.views.CountDownView
 import org.lineageos.aperture.ui.views.FocusOverlayView
 import org.lineageos.aperture.ui.views.GridView
+import org.lineageos.aperture.ui.views.HistogramView
 import org.lineageos.aperture.ui.views.IslandView
 import org.lineageos.aperture.ui.views.LensSelectorLayout
 import org.lineageos.aperture.ui.views.LevelerView
@@ -160,6 +163,7 @@ import org.lineageos.aperture.ui.views.VerticalSlider
 import org.lineageos.aperture.utils.ExifUtils
 import org.lineageos.aperture.utils.GoogleLensUtils
 import org.lineageos.aperture.utils.HuaweiSuperNight
+import org.lineageos.aperture.utils.LiveExposure
 import org.lineageos.aperture.utils.PermissionsManager
 import org.lineageos.aperture.utils.ShortcutsUtils
 import org.lineageos.aperture.utils.setSuperNightStage
@@ -222,6 +226,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val proAutoButton by lazy { findViewById<TextView>(R.id.proAutoButton) }
     private val proChipBar by lazy { findViewById<LinearLayout>(R.id.proChipBar) }
     private val proControlsLayout by lazy { findViewById<LinearLayout>(R.id.proControlsLayout) }
+    private val histogramView by lazy { findViewById<HistogramView>(R.id.histogramView) }
     private val proDrawerLayout by lazy { findViewById<LinearLayout>(R.id.proDrawerLayout) }
     private val proEvIndicator by lazy { findViewById<View>(R.id.proEvIndicator) }
     private val proEvTab by lazy { findViewById<LinearLayout>(R.id.proEvTab) }
@@ -1639,6 +1644,12 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 // Rotate count down view
                 countDownView.setScreenRotation(screenRotation)
                 bigCenterHudLayout.smoothRotate(compensationValue)
+
+                // Rotate pro tabs
+                listOf(
+                    proMeteringTab, proIsoTab, proShutterTab, proEvTab, proAfTab, proWbTab,
+                ).forEach { it.smoothRotate(compensationValue) }
+                histogramView.smoothRotate(compensationValue)
             }
         }
 
@@ -2078,6 +2089,26 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                         applyCaptureRequestOptions(config, viewModel.proControls.value)
                     }
                 }
+            }
+        }
+
+        launch {
+            while (isActive) {
+                delay(PRO_LIVE_UPDATE_MS)
+
+                val visible = proControlsLayout.isVisible
+                histogramView.isVisible = visible
+                if (!visible) {
+                    continue
+                }
+
+                updateProExposureValues()
+
+                val frame = viewFinder.bitmap ?: continue
+                val bins = withContext(Dispatchers.Default) {
+                    HistogramView.computeBins(frame)
+                }
+                histogramView.setBins(bins)
             }
         }
 
@@ -2650,9 +2681,17 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         ).let {
             when (viewModel.usesHuaweiSuperNight(cameraConfiguration)) {
                 true -> HuaweiSuperNight.getCameraSelector(it)
-                false -> it
+                false -> when (
+                    viewModel.enableHuaweiCameraModes
+                            && cameraConfiguration is CameraConfiguration.Photo
+                            && cameraConfiguration.extensionMode == ExtensionMode.NONE
+                ) {
+                    true -> LiveExposure.getCameraSelector(it)
+                    false -> it
+                }
             }
         }
+        LiveExposure.reset()
 
         // Workaround: We cannot set flash mode to screen with a non front facing camera.
         // VM will set the correct value later on
@@ -2742,7 +2781,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 portraitEffects = viewModel.portraitEffects.value,
             )
             .setProControls(
-                proControls = proControls,
+                proControls = proControls.withMeteredExposure(),
                 enableHuaweiModes = viewModel.enableHuaweiCameraModes,
             )
             .setAeLock(
@@ -3065,6 +3104,25 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
     }
 
+    private fun ProControlsState.withMeteredExposure() =
+        if (iso == null && exposureTimeNs == null) {
+            this
+        } else {
+            copy(
+                iso = iso ?: LiveExposure.iso,
+                exposureTimeNs = exposureTimeNs ?: LiveExposure.exposureTimeNs,
+            )
+        }
+
+    private fun updateProExposureValues() {
+        val pro = viewModel.proControls.value
+        val auto = getString(R.string.pro_auto)
+
+        proIsoValue.text = (pro.iso ?: LiveExposure.iso)?.toString() ?: auto
+        proShutterValue.text = (pro.exposureTimeNs ?: LiveExposure.exposureTimeNs)
+            ?.let { formatShutterSpeed(it) } ?: auto
+    }
+
     private fun updateProPanel() {
         val camera = viewModel.cameraConfiguration.replayCache.lastOrNull()?.camera
         val pro = viewModel.proControls.value
@@ -3091,7 +3149,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             3 -> getString(R.string.pro_metering_spot)
             else -> getString(R.string.pro_metering_matrix)
         }
-        val isoText = pro.iso?.toString() ?: auto
         val shutterText = pro.exposureTimeNs?.let { formatShutterSpeed(it) } ?: auto
         val afText = when (pro.afMode) {
             1 -> getString(R.string.pro_af_s)
@@ -3107,8 +3164,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         proMeteringTab.isVisible = viewModel.enableHuaweiCameraModes
         proMeteringValue.text = meteringText
-        proIsoValue.text = isoText
-        proShutterValue.text = shutterText
+        updateProExposureValues()
         proEvValue.text = if (pro.aeLocked) "$evText L" else evText
         proAfValue.text = afText
         proWbValue.text = wbText
@@ -4030,6 +4086,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         private const val MSG_HIDE_NIGHT_HINT = 6
         private const val MSG_NIGHT_COUNTDOWN_TICK = 7
         private const val MSG_HIDE_PRO_DRAWER = 8
+
+        private const val PRO_LIVE_UPDATE_MS = 400L
         private const val MSG_HIDE_PORTRAIT_DRAWER = 9
 
         private const val SHUTTER_LONG_PRESS_MS = 800L

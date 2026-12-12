@@ -258,7 +258,7 @@
     <string name="ae_af_lock_tips">Exposure and focus are locked.</string>
     <string name="night_hold_steady_preview">Keep your device steady.</string>
     <string name="night_hold_steady_capturing">Keep your device steady until the countdown ends.</string>
-    <string name="pro_metering" translatable="false">M</string>
+    <string name="pro_metering">METER</string>
     <string name="pro_metering_matrix">MATRIX</string>
     <string name="pro_metering_center">CENTER</string>
     <string name="pro_metering_spot">SPOT</string>
