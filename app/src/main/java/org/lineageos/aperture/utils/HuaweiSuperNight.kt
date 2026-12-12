@@ -88,7 +88,7 @@ object HuaweiSuperNight {
     private val identifier: Identifier = Identifier.create("org.lineageos.aperture.huawei.supernight")
 
     private val cameraFilter = object : CameraFilter {
-        override fun filter(cameraInfos: List<CameraInfo>): List<CameraInfo> = cameraInfos
+        override fun filter(cameraInfos: List<CameraInfo>): List<CameraInfo> = ArrayList(cameraInfos)
 
         override fun getIdentifier(): Identifier = identifier
     }
