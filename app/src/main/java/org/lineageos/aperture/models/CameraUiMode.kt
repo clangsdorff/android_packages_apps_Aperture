@@ -16,7 +16,6 @@ enum class CameraUiMode {
 }
 
 enum class MoreModeItem {
-    HIGH_RES,
     QR,
     HDR,
 }

@@ -181,6 +181,18 @@
             android:visibility="gone"
             app:srcCompat="@drawable/ic_hdr_off" />
 
+        <TextView
+            android:id="@+id/highResolutionQuickButton"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:background="@drawable/bg_top_pill"
+            android:gravity="center"
+            android:paddingHorizontal="10dp"
+            android:textColor="@android:color/white"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
         <LinearLayout
             android:id="@+id/videoQuickControlsLayout"
             android:layout_width="wrap_content"
@@ -274,12 +286,6 @@
                 style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
                 android:drawableTop="@drawable/ic_aspect_ratio"
                 android:text="@string/aspect_ratio_4_3" />
-
-            <Button
-                android:id="@+id/highResolutionButton"
-                style="@style/Theme.Aperture.Camera.SecondaryTopBarButton"
-                android:drawableTop="@drawable/ic_high_res"
-                android:visibility="gone" />
 
             <Button
                 android:id="@+id/effectButton"

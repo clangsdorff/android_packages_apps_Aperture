@@ -189,7 +189,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val bigCenterHudLayout by lazy { findViewById<LinearLayout>(R.id.bigCenterHudLayout) }
     private val bottomControlsContainer by lazy { findViewById<LinearLayout>(R.id.bottomControlsContainer) }
     private val centerBigText by lazy { findViewById<TextView>(R.id.centerBigText) }
-    private val highResolutionButton by lazy { findViewById<Button>(R.id.highResolutionButton) }
+    private val highResolutionButton by lazy { findViewById<TextView>(R.id.highResolutionQuickButton) }
     private val cameraModeSelectorLayout by lazy { findViewById<CameraModeSelectorLayout>(R.id.cameraModeSelectorLayout) }
     private val captureFlyThumbnail by lazy { findViewById<CardView>(R.id.captureFlyThumbnail) }
     private val captureFlyThumbnailImage by lazy { findViewById<ImageView>(R.id.captureFlyThumbnailImage) }
@@ -1443,34 +1443,22 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
 
         launch {
-            combine(
-                viewModel.availableMoreItems,
-                viewModel.highResolutionMegapixels,
-            ) { items, highResMp ->
-                items to highResMp
-            }.collectLatest { (items, highResMp) ->
-                rebuildMoreModesGrid(items, highResMp)
+            viewModel.availableMoreItems.collectLatest { items ->
+                rebuildMoreModesGrid(items)
             }
         }
 
         launch {
             combine(
                 viewModel.activeMoreSubMode,
-                viewModel.highResolutionMegapixels,
                 viewModel.isMoreGridVisible,
-            ) { subMode, highResMp, gridVisible ->
-                Triple(subMode, highResMp, gridVisible)
-            }.collectLatest { (subMode, highResMp, gridVisible) ->
+            ) { subMode, gridVisible ->
+                subMode to gridVisible
+            }.collectLatest { (subMode, gridVisible) ->
                 if (subMode == null || gridVisible) {
                     activeSubModeChip.isVisible = false
                 } else {
                     activeSubModeLabel.text = when (subMode) {
-                        MoreModeItem.HIGH_RES -> if (highResMp > 0) {
-                            getString(R.string.photo_megapixels, highResMp)
-                        } else {
-                            getString(R.string.camera_mode_high_res)
-                        }
-
                         MoreModeItem.QR -> getString(R.string.camera_mode_qr)
                         MoreModeItem.HDR -> getString(R.string.effect_hdr)
                     }
@@ -1622,6 +1610,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 aspectRatioButton.isEnabled = cameraState == CameraState.IDLE
                         && !viewModel.isZoomLocked.value
                 highResolutionButton.isEnabled = cameraState == CameraState.IDLE
+                highResolutionButton.alpha = if (cameraState == CameraState.IDLE) 1f else 0.5f
                 manualModeButton.isEnabled = cameraState == CameraState.IDLE
                 effectButton.isEnabled = cameraState == CameraState.IDLE
                 hdrButton.isEnabled = cameraState == CameraState.IDLE
@@ -2001,7 +1990,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         launch {
             viewModel.photoHighResolution.collectLatest { photoHighResolution ->
-                highResolutionButton.isVisible = photoHighResolution != null
                 aspectRatioButton.isEnabled = photoHighResolution != true
                         && viewModel.cameraState.value == CameraState.IDLE
                 updateLensSelectorVisibility()
@@ -2009,6 +1997,17 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 if (photoHighResolution == true) {
                     viewModel.cameraController.setZoomRatio(1f)
                 }
+            }
+        }
+
+        launch {
+            combine(
+                viewModel.photoHighResolution,
+                viewModel.uiMode,
+            ) { photoHighResolution, uiMode ->
+                photoHighResolution != null && uiMode == CameraUiMode.PHOTO
+            }.collectLatest { visible ->
+                highResolutionButton.isVisible = visible
             }
         }
 
@@ -2955,7 +2954,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             .start()
     }
 
-    private fun rebuildMoreModesGrid(items: List<MoreModeItem>, highResMp: Int) {
+    private fun rebuildMoreModesGrid(items: List<MoreModeItem>) {
         moreModesGrid.removeAllViews()
         for (item in items) {
             val tile = layoutInflater.inflate(R.layout.more_mode_item, moreModesGrid, false)
@@ -2963,21 +2962,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             val labelView = tile.findViewById<TextView>(R.id.moreModeLabel)
 
             when (item) {
-                MoreModeItem.HIGH_RES -> {
-                    iconView.setImageResource(
-                        if (highResMp == 48 || highResMp <= 0) {
-                            R.drawable.ic_high_res
-                        } else {
-                            R.drawable.ic_high_res_generic
-                        }
-                    )
-                    labelView.text = if (highResMp > 0) {
-                        getString(R.string.photo_megapixels, highResMp)
-                    } else {
-                        getString(R.string.camera_mode_high_res)
-                    }
-                }
-
                 MoreModeItem.QR -> {
                     iconView.setImageResource(R.drawable.ic_mode_qr)
                     labelView.setText(R.string.camera_mode_qr)
