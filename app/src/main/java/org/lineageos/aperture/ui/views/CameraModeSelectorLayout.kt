@@ -74,7 +74,7 @@ class CameraModeSelectorLayout @JvmOverloads constructor(
                     CameraUiMode.VIDEO -> R.string.camera_mode_video
                     CameraUiMode.MACRO -> R.string.camera_mode_macro
                     CameraUiMode.PRO -> R.string.camera_mode_pro
-                    CameraUiMode.MORE -> R.string.camera_mode_more
+                    CameraUiMode.QR -> R.string.camera_mode_qr
                 }
             )
             view.setOnClickListener {

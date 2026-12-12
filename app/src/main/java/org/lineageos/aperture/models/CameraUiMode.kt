@@ -12,10 +12,5 @@ enum class CameraUiMode {
     VIDEO,
     MACRO,
     PRO,
-    MORE,
-}
-
-enum class MoreModeItem {
     QR,
-    HDR,
 }

@@ -275,7 +275,6 @@
     <string name="camera_mode_photo">Photo</string>
     <string name="camera_mode_video">Video</string>
     <string name="camera_mode_pro">Pro</string>
-    <string name="camera_mode_more">More</string>
     <string name="camera_mode_high_res">High-Res</string>
     <string name="camera_mode_qr">Scan</string>
     <string name="camera_mode_macro">Macro</string>

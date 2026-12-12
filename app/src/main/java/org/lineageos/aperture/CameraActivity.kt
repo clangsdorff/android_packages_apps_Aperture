@@ -40,7 +40,6 @@ import android.view.WindowManager
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.PathInterpolator
 import android.widget.Button
-import android.widget.GridLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -133,7 +132,6 @@ import org.lineageos.aperture.models.GestureAction
 import org.lineageos.aperture.models.GridMode
 import org.lineageos.aperture.models.HardwareKey
 import org.lineageos.aperture.models.MediaType
-import org.lineageos.aperture.models.MoreModeItem
 import org.lineageos.aperture.models.Permission
 import org.lineageos.aperture.models.PermissionState
 import org.lineageos.aperture.models.PhotoOutputFormat
@@ -158,7 +156,6 @@ import org.lineageos.aperture.ui.views.LevelerView
 import org.lineageos.aperture.ui.views.PreviewBlurView
 import org.lineageos.aperture.ui.views.ProScaleRulerView
 import org.lineageos.aperture.ui.views.ShutterButtonView
-import org.lineageos.aperture.ui.views.SwipeableLinearLayout
 import org.lineageos.aperture.ui.views.VerticalSlider
 import org.lineageos.aperture.utils.ExifUtils
 import org.lineageos.aperture.utils.GoogleLensUtils
@@ -181,9 +178,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val viewModel by viewModels<CameraViewModel>()
 
     // Views
-    private val activeSubModeChip by lazy { findViewById<LinearLayout>(R.id.activeSubModeChip) }
-    private val activeSubModeCloseButton by lazy { findViewById<ImageButton>(R.id.activeSubModeCloseButton) }
-    private val activeSubModeLabel by lazy { findViewById<TextView>(R.id.activeSubModeLabel) }
     private val aeAfLockBanner by lazy { findViewById<TextView>(R.id.aeAfLockBanner) }
     private val aspectRatioButton by lazy { findViewById<Button>(R.id.aspectRatioButton) }
     private val bigCenterHudLayout by lazy { findViewById<LinearLayout>(R.id.bigCenterHudLayout) }
@@ -212,8 +206,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val levelerView by lazy { findViewById<LevelerView>(R.id.levelerView) }
     private val mainLayout by lazy { findViewById<ConstraintLayout>(R.id.mainLayout) }
     private val manualModeButton by lazy { findViewById<Button>(R.id.manualModeButton) }
-    private val moreModesGrid by lazy { findViewById<GridLayout>(R.id.moreModesGrid) }
-    private val moreModesOverlay by lazy { findViewById<SwipeableLinearLayout>(R.id.moreModesOverlay) }
     private val nightHintBanner by lazy { findViewById<TextView>(R.id.nightHintBanner) }
     private val portraitActiveValueText by lazy { findViewById<TextView>(R.id.portraitActiveValueText) }
     private val portraitAperturePill by lazy { findViewById<TextView>(R.id.portraitAperturePill) }
@@ -339,8 +331,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             override fun onLongPress(e: MotionEvent) {
                 if (viewFinderMultiTouch || viewFinderSwipeConsumed ||
                     handler.hasMessages(MSG_ON_PINCH_TO_ZOOM) ||
-                    viewModel.cameraMode.value == CameraMode.QR ||
-                    viewModel.isMoreGridVisible.value
+                    viewModel.cameraMode.value == CameraMode.QR
                 ) {
                     return
                 }
@@ -1135,17 +1126,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             viewModel.cameraSoundsUtils.playModeGearSlide()
         }
 
-        activeSubModeCloseButton.setOnClickListener {
-            viewModel.exitMoreSubMode()
-        }
-
-        moreModesOverlay.onSwipeLeftToRight = {
-            viewModel.previousUiMode()
-        }
-        moreModesOverlay.onSwipeRightToLeft = {
-            viewModel.nextUiMode()
-        }
-
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
@@ -1178,10 +1158,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                         handler.removeMessages(MSG_HIDE_PORTRAIT_DRAWER)
                         activePortraitTab = null
                         updatePortraitPanel()
-                    }
-
-                    viewModel.isMoreGridVisible.value || viewModel.activeMoreSubMode.value != null -> {
-                        viewModel.exitMoreSubMode()
                     }
 
                     else -> {
@@ -1419,51 +1395,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         launch {
             viewModel.availableUiModes.collectLatest { availableUiModes ->
                 cameraModeSelectorLayout.setAvailableUiModes(availableUiModes)
-            }
-        }
-
-        launch {
-            viewModel.isMoreGridVisible.collectLatest { visible ->
-                moreModesOverlay.isVisible = visible
-                primaryBarLayout.isInvisible = visible
-                if (visible) {
-                    secondaryTopBarLayout.isVisible = false
-                    proControlsLayout.isVisible = false
-                    activeProParam = null
-                    proDrawerLayout.isVisible = false
-                    activePortraitTab = null
-                    portraitDrawerLayout.isVisible = false
-                    hideArcZoomSlider()
-                    focusOverlayView.hideImmediate()
-                    viewModel.setAeAfLocked(false)
-                }
-                updatePortraitPanel()
-                updateLensSelectorVisibility()
-            }
-        }
-
-        launch {
-            viewModel.availableMoreItems.collectLatest { items ->
-                rebuildMoreModesGrid(items)
-            }
-        }
-
-        launch {
-            combine(
-                viewModel.activeMoreSubMode,
-                viewModel.isMoreGridVisible,
-            ) { subMode, gridVisible ->
-                subMode to gridVisible
-            }.collectLatest { (subMode, gridVisible) ->
-                if (subMode == null || gridVisible) {
-                    activeSubModeChip.isVisible = false
-                } else {
-                    activeSubModeLabel.text = when (subMode) {
-                        MoreModeItem.QR -> getString(R.string.camera_mode_qr)
-                        MoreModeItem.HDR -> getString(R.string.effect_hdr)
-                    }
-                    activeSubModeChip.isVisible = true
-                }
             }
         }
 
@@ -2107,7 +2038,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             viewModel.proControls.collectLatest { proControls ->
                 val visible = proControls.enabled
                         && viewModel.isProControlsAvailable.value
-                        && !viewModel.isMoreGridVisible.value
                 proControlsLayout.isVisible = visible
                 manualModeButton.isSelected = proControls.enabled
                 if (!visible) {
@@ -2866,8 +2796,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     private fun updateLensSelectorVisibility() {
         val mode = viewModel.cameraMode.value
-        val hide = viewModel.isMoreGridVisible.value
-                || mode == CameraMode.MACRO
+        val hide = mode == CameraMode.MACRO
                 || mode == CameraMode.QR
                 || viewModel.isZoomLocked.value
         lensSelectorLayout.isInvisible = hide
@@ -2893,7 +2822,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     private fun showArcZoomSlider(autoHide: Boolean) {
-        if (viewModel.isMoreGridVisible.value || viewModel.isZoomLocked.value) {
+        if (viewModel.isZoomLocked.value) {
             return
         }
         if (activeProParam != null) {
@@ -2954,32 +2883,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             .start()
     }
 
-    private fun rebuildMoreModesGrid(items: List<MoreModeItem>) {
-        moreModesGrid.removeAllViews()
-        for (item in items) {
-            val tile = layoutInflater.inflate(R.layout.more_mode_item, moreModesGrid, false)
-            val iconView = tile.findViewById<ImageView>(R.id.moreModeIcon)
-            val labelView = tile.findViewById<TextView>(R.id.moreModeLabel)
-
-            when (item) {
-                MoreModeItem.QR -> {
-                    iconView.setImageResource(R.drawable.ic_mode_qr)
-                    labelView.setText(R.string.camera_mode_qr)
-                }
-
-                MoreModeItem.HDR -> {
-                    iconView.setImageResource(R.drawable.ic_hdr_on)
-                    labelView.setText(R.string.effect_hdr)
-                }
-            }
-
-            tile.setOnClickListener {
-                viewModel.selectMoreItem(item)
-            }
-            moreModesGrid.addView(tile)
-        }
-    }
-
     private fun startNightCaptureUi(durationMs: Long = NIGHT_ESTIMATED_DURATION_MS) {
         nightCaptureActive = true
         nightCountdownRemainingMs = durationMs
@@ -3035,8 +2938,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     private fun updatePortraitPanel() {
-        val visible = viewModel.uiMode.value == CameraUiMode.PORTRAIT &&
-                !viewModel.isMoreGridVisible.value
+        val visible = viewModel.uiMode.value == CameraUiMode.PORTRAIT
         portraitEffectLayout.isVisible = visible
         if (!visible) {
             portraitDrawerLayout.isVisible = false

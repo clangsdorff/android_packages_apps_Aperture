@@ -86,7 +86,6 @@ import org.lineageos.aperture.models.GridMode
 import org.lineageos.aperture.models.HardwareKey
 import org.lineageos.aperture.models.HotPixelMode
 import org.lineageos.aperture.models.IslandItem
-import org.lineageos.aperture.models.MoreModeItem
 import org.lineageos.aperture.models.NoiseReductionMode
 import org.lineageos.aperture.models.PhotoOutputFormat
 import org.lineageos.aperture.models.PortraitEffectsState
@@ -270,12 +269,6 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     private val _uiMode = MutableStateFlow(CameraUiMode.PHOTO)
     val uiMode = _uiMode.asStateFlow()
 
-    private val _activeMoreSubMode = MutableStateFlow<MoreModeItem?>(null)
-    val activeMoreSubMode = _activeMoreSubMode.asStateFlow()
-
-    private val _isMoreGridVisible = MutableStateFlow(false)
-    val isMoreGridVisible = _isMoreGridVisible.asStateFlow()
-
     private val _photoHdrEnabled = MutableStateFlow(
         preferencesRepository.photoEffect.value == ExtensionMode.HDR
     )
@@ -305,35 +298,16 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                 ) {
                     add(CameraUiMode.PRO)
                 }
-                add(CameraUiMode.MORE)
-            }
-        }
-        .flowOn(Dispatchers.IO)
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.Eagerly,
-            initialValue = listOf(CameraUiMode.PHOTO, CameraUiMode.VIDEO, CameraUiMode.MORE),
-        )
-
-    val availableMoreItems = cameraRepository.cameras.map { cameras ->
-        buildList {
-            if (cameras.any { it.supportsCameraMode(CameraMode.QR) }) {
-                add(MoreModeItem.QR)
-            }
-            if (cameras.any {
-                    it.supportsCameraMode(CameraMode.PHOTO) &&
-                        it.supportsExtensionMode(ExtensionMode.HDR)
+                if (cameras.any { it.supportsCameraMode(CameraMode.QR) }) {
+                    add(CameraUiMode.QR)
                 }
-            ) {
-                add(MoreModeItem.HDR)
             }
         }
-    }
         .flowOn(Dispatchers.IO)
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
-            initialValue = listOf(MoreModeItem.QR),
+            initialValue = listOf(CameraUiMode.PHOTO, CameraUiMode.VIDEO, CameraUiMode.QR),
         )
 
     /**
@@ -823,12 +797,10 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     val isHdrToggleAvailable = combine(
         cameraConfiguration,
         uiMode,
-        activeMoreSubMode,
         photoCaptureMode,
-    ) { cameraConfiguration, uiMode, activeMoreSubMode, photoCaptureMode ->
+    ) { cameraConfiguration, uiMode, photoCaptureMode ->
         uiMode == CameraUiMode.PHOTO &&
                 (cameraConfiguration as? CameraConfiguration.Photo)?.enableHighResolution != true &&
-                activeMoreSubMode == null &&
                 photoCaptureMode != ImageCapture.CAPTURE_MODE_ZERO_SHUTTER_LAG &&
                 cameraConfiguration.camera.supportsExtensionMode(ExtensionMode.HDR)
     }
@@ -1208,37 +1180,30 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     }
 
     private fun syncUiModeFromConfiguration(cameraConfiguration: CameraConfiguration) {
-        _isMoreGridVisible.value = false
         when (cameraConfiguration) {
             is CameraConfiguration.Video -> {
                 _uiMode.value = CameraUiMode.VIDEO
-                _activeMoreSubMode.value = null
             }
 
             is CameraConfiguration.Qr -> {
-                _uiMode.value = CameraUiMode.MORE
-                _activeMoreSubMode.value = MoreModeItem.QR
+                _uiMode.value = CameraUiMode.QR
             }
 
             is CameraConfiguration.Photo -> when {
                 cameraConfiguration.cameraMode == CameraMode.MACRO -> {
                     _uiMode.value = CameraUiMode.MACRO
-                    _activeMoreSubMode.value = null
                 }
 
                 cameraConfiguration.extensionMode == ExtensionMode.NIGHT -> {
                     _uiMode.value = CameraUiMode.NIGHT
-                    _activeMoreSubMode.value = null
                 }
 
                 cameraConfiguration.extensionMode == ExtensionMode.BOKEH -> {
                     _uiMode.value = CameraUiMode.PORTRAIT
-                    _activeMoreSubMode.value = null
                 }
 
                 else -> {
                     _uiMode.value = CameraUiMode.PHOTO
-                    _activeMoreSubMode.value = null
                 }
             }
         }
@@ -1287,7 +1252,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         ) {
             return false
         }
-        if (_proControls.value.enabled || _isMoreGridVisible.value) {
+        if (_proControls.value.enabled) {
             return false
         }
         if (timerMode.value != TimerMode.OFF) {
@@ -1720,14 +1685,6 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
             return
         }
 
-        if (mode == CameraUiMode.MORE) {
-            _uiMode.value = CameraUiMode.MORE
-            _isMoreGridVisible.value = true
-            return
-        }
-
-        _isMoreGridVisible.value = false
-        _activeMoreSubMode.value = null
         _uiMode.value = mode
 
         when (mode) {
@@ -1764,34 +1721,11 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                 )
             }
 
-            CameraUiMode.MORE -> Unit
-        }
-    }
-
-    fun selectMoreItem(item: MoreModeItem) {
-        if (cameraState.value != CameraState.IDLE || inSingleCaptureMode.value) {
-            return
-        }
-        _isMoreGridVisible.value = false
-
-        when (item) {
-            MoreModeItem.QR -> {
-                _uiMode.value = CameraUiMode.MORE
-                _activeMoreSubMode.value = MoreModeItem.QR
+            CameraUiMode.QR -> {
                 _proControls.value = ProControlsState(enabled = false)
                 setCameraMode(CameraMode.QR)
             }
-
-            MoreModeItem.HDR -> {
-                preferencesRepository.photoHighResolution.value = false
-                _photoHdrEnabled.value = true
-                selectUiMode(CameraUiMode.PHOTO)
-            }
         }
-    }
-
-    fun exitMoreSubMode() {
-        selectUiMode(CameraUiMode.PHOTO)
     }
 
     fun previousUiMode() {
