@@ -2106,7 +2106,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
                 val frame = viewFinder.bitmap ?: continue
                 val bins = withContext(Dispatchers.Default) {
-                    HistogramView.computeBins(frame)
+                    HistogramView.computeBins(frame).also { frame.recycle() }
                 }
                 histogramView.setBins(bins)
             }
@@ -3247,7 +3247,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     }
                     val idx = pro.iso?.let { target ->
                         proIsoStops.indices.minByOrNull { abs(proIsoStops[it] - target) } ?: 0
-                    } ?: proIsoStops.indices.minByOrNull { abs(proIsoStops[it] - 100) } ?: 0
+                    } ?: (LiveExposure.iso ?: 100).let { metered ->
+                        proIsoStops.indices.minByOrNull { abs(proIsoStops[it] - metered) } ?: 0
+                    }
                     proScaleRuler.setSteps(steps, idx)
                 } else if (pro.iso != null) {
                     val idx = proIsoStops.indices.minByOrNull { abs(proIsoStops[it] - pro.iso) } ?: 0
@@ -3284,7 +3286,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                         }
                         ProScaleRulerView.Step(label, major)
                     }
-                    val targetNs = pro.exposureTimeNs ?: 16_666_667L
+                    val targetNs = pro.exposureTimeNs ?: LiveExposure.exposureTimeNs
+                        ?: 16_666_667L
                     val idx = proShutterStopsNs.indices.minByOrNull {
                         abs(proShutterStopsNs[it] - targetNs)
                     } ?: 0
@@ -4087,7 +4090,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         private const val MSG_NIGHT_COUNTDOWN_TICK = 7
         private const val MSG_HIDE_PRO_DRAWER = 8
 
-        private const val PRO_LIVE_UPDATE_MS = 400L
+        private const val PRO_LIVE_UPDATE_MS = 500L
         private const val MSG_HIDE_PORTRAIT_DRAWER = 9
 
         private const val SHUTTER_LONG_PRESS_MS = 800L

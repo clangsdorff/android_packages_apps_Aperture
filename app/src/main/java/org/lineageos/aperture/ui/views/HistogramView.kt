@@ -67,8 +67,16 @@ class HistogramView @JvmOverloads constructor(
             val pixels = IntArray(SAMPLE_WIDTH * SAMPLE_HEIGHT)
             sample.getPixels(pixels, 0, SAMPLE_WIDTH, 0, 0, SAMPLE_WIDTH, SAMPLE_HEIGHT)
 
+            if (sample !== frame) {
+                sample.recycle()
+            }
+
             val bins = IntArray(BINS)
             for (pixel in pixels) {
+                // The letterbox around the preview is transparent
+                if (Color.alpha(pixel) == 0) {
+                    continue
+                }
                 val luma = (Color.red(pixel) * 299 +
                         Color.green(pixel) * 587 +
                         Color.blue(pixel) * 114) / 1000
